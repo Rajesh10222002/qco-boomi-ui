@@ -1,74 +1,99 @@
-import { NavLink, Route, Routes } from 'react-router-dom'
-import { USE_MOCKS, api } from './api'
-import { useAsync } from './components/ui'
+import { NavLink, Navigate, Route, Routes } from 'react-router-dom'
+import { USE_MOCKS } from './api'
+import logo from './assets/quanta-logo.png'
+import { Icon, type IconName } from './components/Icon'
+import { Alert } from './components/ui'
+import { DataProvider, useData } from './lib/data'
+import ActivityPage from './pages/ActivityPage'
 import BuildPage from './pages/BuildPage'
-import DiagnosticsPage from './pages/DiagnosticsPage'
-import HomePage from './pages/HomePage'
+import DashboardPage from './pages/DashboardPage'
+import ProcessDetailPage from './pages/ProcessDetailPage'
+import ProcessesPage from './pages/ProcessesPage'
 import PromotePage from './pages/PromotePage'
+import ReviewPage from './pages/ReviewPage'
 import RollbackPage from './pages/RollbackPage'
-import RunsPage from './pages/RunsPage'
 
-const NAV = [
-  { to: '/', label: 'Overview', end: true },
-  { to: '/build', label: 'Build & Deploy to Dev' },
-  { to: '/promote', label: 'Promote to PD' },
-  { to: '/rollback', label: 'Rollback' },
-  { to: '/runs', label: 'Runs' },
-  { to: '/diagnostics', label: 'Diagnostics' },
+const NAV: { to: string; label: string; icon: IconName; end?: boolean }[] = [
+  { to: '/', label: 'Dashboard', icon: 'dashboard', end: true },
+  { to: '/processes', label: 'Processes', icon: 'layers' },
+  { to: '/build', label: 'Build to Dev', icon: 'hammer' },
+  { to: '/review', label: 'Review & Compare', icon: 'compare' },
+  { to: '/promote', label: 'Promote to PD', icon: 'zap' },
+  { to: '/rollback', label: 'Rollback', icon: 'undo' },
+  { to: '/activity', label: 'Activity', icon: 'activity' },
 ]
 
 export default function App() {
-  const me = useAsync(() => api.me())
+  return (
+    <DataProvider>
+      <Shell />
+    </DataProvider>
+  )
+}
+
+function Shell() {
+  const { me, error } = useData()
+  const waiting = useData().runs?.filter((r) => r.status === 'waiting').length ?? 0
 
   return (
-    <div className="flex min-h-screen">
-      <aside className="w-60 shrink-0 bg-navy text-white">
-        <div className="px-5 py-5">
-          <div className="text-lg font-semibold">Boomi CI/CD</div>
-          <div className="text-xs text-slate-300">Dev → PD</div>
+    <div className="flex min-h-screen flex-col">
+      <header className="sticky top-0 z-40 flex h-16 items-center justify-between border-b-4 border-infrared bg-white px-6">
+        <div className="flex items-center gap-5">
+          <img src={logo} alt="Quanta Services" className="h-8 w-auto" />
+          <span className="h-8 w-px bg-carbon-7" />
+          <span className="font-heading text-2xl uppercase tracking-brand text-carbon">Boomi CI/CD</span>
         </div>
-        <nav className="flex flex-col gap-0.5 px-2">
-          {NAV.map((n) => (
-            <NavLink
-              key={n.to}
-              to={n.to}
-              end={n.end}
-              className={({ isActive }) =>
-                `rounded-md px-3 py-2 text-sm ${isActive ? 'bg-white/15 font-medium' : 'text-slate-200 hover:bg-white/10'}`
-              }
-            >
-              {n.label}
-            </NavLink>
-          ))}
-        </nav>
-        <div className="mt-8 px-5 text-xs text-slate-400">build {__BUILD_SHA__}</div>
-      </aside>
+        <div className="flex items-center gap-3 text-sm text-carbon-2">
+          {USE_MOCKS && <span className="chip bg-bolt/15 text-bolt-dark">Sample data</span>}
+          <Icon name="user" className="h-4 w-4" />
+          <span>{me?.email ?? '…'}</span>
+        </div>
+      </header>
 
-      <div className="flex-1">
-        <header className="flex items-center justify-end gap-3 border-b border-slate-200 bg-white px-8 py-3 text-sm">
-          {USE_MOCKS && <span className="rounded bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">MOCK DATA</span>}
-          <span className="text-slate-600">{me.data?.email ?? (me.error ? 'not signed in' : '…')}</span>
-        </header>
+      <div className="flex flex-1">
+        <aside className="w-64 shrink-0 bg-carbon text-white">
+          <div className="px-6 pb-3 pt-6 text-xs font-bold uppercase tracking-label text-carbon-5">Dev → PD</div>
+          <nav className="flex flex-col">
+            {NAV.map((n) => (
+              <NavLink key={n.to} to={n.to} end={n.end}
+                className={({ isActive }) =>
+                  `flex items-center gap-3 border-l-4 px-5 py-3 text-sm font-bold transition-colors ${
+                    isActive ? 'border-infrared bg-carbon-1 text-white' : 'border-transparent text-carbon-6 hover:bg-carbon-1/60 hover:text-white'}`}>
+                <Icon name={n.icon} className="h-5 w-5" />
+                <span className="flex-1">{n.label}</span>
+                {n.to === '/activity' && waiting > 0 && (
+                  <span className="rounded-full bg-bolt px-2 text-xs text-carbon">{waiting}</span>
+                )}
+              </NavLink>
+            ))}
+          </nav>
+        </aside>
 
-        <main className="mx-auto max-w-6xl px-8 py-8">
-          {me.data && !me.data.allowed ? (
-            <div className="card">
-              <h1 className="text-xl font-semibold text-navy">Access required</h1>
-              <p className="mt-2 text-sm text-slate-600">
-                {me.data.email} isn't on this app's ALLOWED_USERS list. Ask the app owner to add you.
-              </p>
-            </div>
-          ) : (
-            <Routes>
-              <Route path="/" element={<HomePage />} />
-              <Route path="/build" element={<BuildPage />} />
-              <Route path="/promote" element={<PromotePage />} />
-              <Route path="/rollback" element={<RollbackPage />} />
-              <Route path="/runs" element={<RunsPage />} />
-              <Route path="/diagnostics" element={<DiagnosticsPage />} />
-              <Route path="*" element={<HomePage />} />
-            </Routes>
-          )}
+        <main className="min-w-0 flex-1 px-10 py-10">
+          <div className="mx-auto max-w-7xl">
+            {me && !me.allowed ? (
+              <div className="card max-w-xl">
+                <div className="eyebrow mb-1">Access</div>
+                <h1 className="text-4xl">Access required</h1>
+                <p className="mt-3 text-carbon-2">{me.email} doesn't have access to this app yet. Ask the app owner to add you.</p>
+              </div>
+            ) : (
+              <>
+                <Alert>{error}</Alert>
+                <Routes>
+                  <Route path="/" element={<DashboardPage />} />
+                  <Route path="/processes" element={<ProcessesPage />} />
+                  <Route path="/processes/:name" element={<ProcessDetailPage />} />
+                  <Route path="/build" element={<BuildPage />} />
+                  <Route path="/review" element={<ReviewPage />} />
+                  <Route path="/promote" element={<PromotePage />} />
+                  <Route path="/rollback" element={<RollbackPage />} />
+                  <Route path="/activity" element={<ActivityPage />} />
+                  <Route path="*" element={<Navigate to="/" replace />} />
+                </Routes>
+              </>
+            )}
+          </div>
         </main>
       </div>
     </div>

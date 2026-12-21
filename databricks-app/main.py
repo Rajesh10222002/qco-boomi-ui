@@ -19,7 +19,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from routers import actions, deployments, system
+from routers import actions, catalog, deployments, system
 from services.github import GitHubError
 from services.github_app import GitHubAuthError
 
@@ -30,6 +30,7 @@ app = FastAPI(title="qco-boomi-ui", version="0.1.0")
 app.include_router(system.router)
 app.include_router(actions.router)
 app.include_router(deployments.router)
+app.include_router(catalog.router)
 
 
 @app.exception_handler(GitHubAuthError)

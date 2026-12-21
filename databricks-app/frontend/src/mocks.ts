@@ -1,64 +1,119 @@
-// Sample data for `npm run dev:mock` — lets the UI be worked on with no
-// backend, Databricks, or GitHub access. Not used by deployed builds.
-import type { Deployment, DispatchResult, GitHubDiag, LedgerRow, Me, Run, RunDetail, Workflow } from './types'
+// Sample data for `npm run dev:mock` — the UI with no backend at all.
+// Never used by deployed builds.
+import type {
+  Catalog, Compare, Deployment, DispatchResult, LedgerRow, Me, Review, ReviewState, Run, RunDetail, Workflow,
+} from './types'
 
 const repo = 'https://github.com/Rajesh10222002/qco-boomi-cicd'
 const ago = (min: number) => new Date(Date.now() - min * 60_000).toISOString()
 
-export const me: Me = { email: 'you@example.com', name: 'You (mock)', allowed: true }
+export const me: Me = { email: 'rajesh@example.com', name: 'Rajesh', allowed: true }
+
+const P1 = 'Database Prospect to Salesforce New Customer'
+const P2 = 'Managing Salesforce Account to Database Prospect'
+const P3 = 'Salesforce Account to Database Prospect'
+
+export const catalog: Catalog = {
+  generated_at: ago(180),
+  components: [
+    '#Connections - II', P1, 'Integration Troubleshooting - Associate', P2, 'POC_02_Push_Carts_Bronze',
+    'POC_03_Pull_From_Databricks', P3,
+  ].map((name, i) => ({ name, componentId: `c0000000-0000-4000-8000-00000000000${i}`, latestPackageId: '' })),
+}
+
+export const current: Deployment[] = [
+  { process_name: P1, component_id: 'c1', environment: 'dev', package_id: '9a0e34b6-5398-4938-9cbd-61292c197b1f',
+    version: 'v1.2', deployed_at: ago(26), deployed_by: 'rajesh@example.com', run_url: `${repo}/actions/runs/1004` },
+  { process_name: P1, component_id: 'c1', environment: 'prod', package_id: '1b2c3d4e-0000-4000-8000-000000000001',
+    version: 'v1.1', deployed_at: ago(3000), deployed_by: 'rajesh@example.com', run_url: `${repo}/actions/runs/990` },
+  { process_name: P2, component_id: 'c2', environment: 'dev', package_id: 'b6b72113-de62-4ba3-9371-842a6ef78a60',
+    version: 'v0.3', deployed_at: ago(5000), deployed_by: 'rajesh@example.com', run_url: `${repo}/actions/runs/980` },
+  { process_name: P2, component_id: 'c2', environment: 'prod', package_id: 'b6b72113-de62-4ba3-9371-842a6ef78a60',
+    version: 'v0.3', deployed_at: ago(4000), deployed_by: 'rajesh@example.com', run_url: `${repo}/actions/runs/985` },
+  { process_name: P3, component_id: 'c3', environment: 'dev', package_id: '6a81d924-b2d2-45b5-b0d1-cdfbd088eb19',
+    version: 'v1.0', deployed_at: ago(600), deployed_by: 'rajesh@example.com', run_url: `${repo}/actions/runs/1001` },
+]
+
+export const ledger: LedgerRow[] = [
+  { timestamp: ago(26), process_name: P1, component_id: 'c1', environment: 'dev', package_id: current[0].package_id,
+    version: 'v1.2', action: 'ci-deploy', requested_by: 'rajesh@example.com', run_url: `${repo}/actions/runs/1004`, comment: '', status: 'success' },
+  { timestamp: ago(600), process_name: P3, component_id: 'c3', environment: 'dev', package_id: current[4].package_id,
+    version: 'v1.0', action: 'ci-deploy', requested_by: 'rajesh@example.com', run_url: `${repo}/actions/runs/1001`, comment: '', status: 'success' },
+  { timestamp: ago(3000), process_name: P1, component_id: 'c1', environment: 'prod', package_id: current[1].package_id,
+    version: 'v1.1', action: 'promote', requested_by: 'rajesh@example.com', run_url: `${repo}/actions/runs/990`, comment: '', status: 'success' },
+  { timestamp: ago(3100), process_name: P1, component_id: 'c1', environment: 'dev', package_id: current[1].package_id,
+    version: 'v1.1', action: 'ci-deploy', requested_by: 'rajesh@example.com', run_url: `${repo}/actions/runs/988`, comment: '', status: 'success' },
+  { timestamp: ago(4000), process_name: P2, component_id: 'c2', environment: 'prod', package_id: current[3].package_id,
+    version: 'v0.3', action: 'promote', requested_by: 'rajesh@example.com', run_url: `${repo}/actions/runs/985`, comment: '', status: 'success' },
+  { timestamp: ago(6000), process_name: P1, component_id: 'c1', environment: 'prod', package_id: '7c7c7c7c-0000-4000-8000-000000000002',
+    version: 'v1.0', action: 'promote', requested_by: 'rajesh@example.com', run_url: `${repo}/actions/runs/950`, comment: '', status: 'success' },
+]
+
+const run = (id: number, workflow: Workflow, name: string, title: string, status: string, conclusion: string | null, min: number): Run => ({
+  id, run_number: id - 990, workflow, name, title, status, conclusion, actor: 'qco-boomi-ui[bot]',
+  created_at: ago(min), updated_at: ago(min - 1), html_url: `${repo}/actions/runs/${id}`,
+})
 
 export const runs: Run[] = [
-  { id: 1005, run_number: 12, workflow: 'cd.yml', name: 'CD - Promote', title: 'CD - Promote',
-    status: 'waiting', conclusion: null, actor: 'qco-boomi-ui[bot]', created_at: ago(4), updated_at: ago(3),
-    html_url: `${repo}/actions/runs/1005` },
-  { id: 1004, run_number: 9, workflow: 'ci.yml', name: 'Build & Deploy to Dev', title: 'Build & Deploy to Dev',
-    status: 'completed', conclusion: 'success', actor: 'qco-boomi-ui[bot]', created_at: ago(30), updated_at: ago(26),
-    html_url: `${repo}/actions/runs/1004` },
-  { id: 1003, run_number: 8, workflow: 'ci.yml', name: 'Build & Deploy to Dev', title: 'Build & Deploy to Dev',
-    status: 'completed', conclusion: 'failure', actor: 'Rajesh10222002', created_at: ago(90), updated_at: ago(88),
-    html_url: `${repo}/actions/runs/1003` },
-  { id: 1002, run_number: 3, workflow: 'list-processes.yml', name: 'List Boomi Processes', title: 'List Boomi Processes',
-    status: 'completed', conclusion: 'success', actor: 'Rajesh10222002', created_at: ago(200), updated_at: ago(199),
-    html_url: `${repo}/actions/runs/1002` },
+  run(1006, 'cd.yml', 'CD - Promote', `Promote to PD · ${P1} · by rajesh@example.com`, 'waiting', null, 4),
+  run(1005, 'review.yml', 'Review Process', `Review · ${P1} · dev-vs-pd · by rajesh@example.com`, 'completed', 'success', 9),
+  run(1004, 'ci.yml', 'Build & Deploy to Dev', `Build & Deploy to Dev · ${P1} v1.2 · by rajesh@example.com`, 'completed', 'success', 30),
+  run(1003, 'ci.yml', 'Build & Deploy to Dev', `Build & Deploy to Dev · ${P3} v0.9 · by rajesh@example.com`, 'completed', 'failure', 700),
+  run(1002, 'list-processes.yml', 'List Boomi Processes', 'List Boomi Processes (process)', 'completed', 'success', 180),
 ]
 
 export const runDetail = (id: number): RunDetail => {
-  const r = runs.find((x) => x.id === id) ?? { ...runs[1], id, status: 'in_progress', conclusion: null }
+  const r = runs.find((x) => x.id === id) ?? { ...runs[0], id, status: 'in_progress', conclusion: null }
   return {
     ...r,
     waiting_for_approval: r.status === 'waiting',
     jobs: [
       { name: 'prepare', status: 'completed', conclusion: 'success', html_url: r.html_url },
-      { name: r.workflow === 'cd.yml' ? 'deploy-production' : 'build-and-deploy', status: r.status,
-        conclusion: r.conclusion, html_url: r.html_url },
+      { name: r.workflow === 'cd.yml' ? 'deploy-production' : 'build-and-deploy', status: r.status, conclusion: r.conclusion, html_url: r.html_url },
     ],
   }
 }
 
-export const current: Deployment[] = [
-  { process_name: 'Database Prospect to Salesforce New Customer', component_id: 'ccb6d7c8-0ef4-42db-a308-b47cf04a30a7',
-    environment: 'dev', package_id: '9a0e34b6-5398-4938-9cbd-61292c197b1f', version: 'v1.1', deployed_at: ago(26),
-    deployed_by: 'you@example.com', run_url: `${repo}/actions/runs/1004` },
-  { process_name: 'Database Prospect to Salesforce New Customer', component_id: 'ccb6d7c8-0ef4-42db-a308-b47cf04a30a7',
-    environment: 'prod', package_id: '1b2c3d4e-0000-4000-8000-000000000001', version: 'v1.0', deployed_at: ago(3000),
-    deployed_by: 'you@example.com', run_url: `${repo}/actions/runs/990` },
-  { process_name: 'Managing Salesforce Account to Database Prospect', component_id: '2b0c6742-81a3-4bed-ba6f-76fcdb376615',
-    environment: 'dev', package_id: 'b6b72113-de62-4ba3-9371-842a6ef78a60', version: 'v0.3', deployed_at: ago(5000),
-    deployed_by: 'you@example.com', run_url: `${repo}/actions/runs/980` },
-]
-
-export const ledger: LedgerRow[] = current.map((d) => ({
-  timestamp: d.deployed_at, process_name: d.process_name, component_id: d.component_id, environment: d.environment,
-  package_id: d.package_id, version: d.version, action: d.environment === 'dev' ? 'ci-deploy' : 'promote',
-  requested_by: d.deployed_by, run_url: d.run_url, comment: '', status: 'success',
-}))
-
 export const dispatched = (workflow: Workflow): DispatchResult => ({
-  workflow, run_id: 1005, run_url: `${repo}/actions/runs/1005`, actions_url: `${repo}/actions/workflows/${workflow}`,
+  workflow, run_id: 1006, run_url: `${repo}/actions/runs/1006`, actions_url: `${repo}/actions/workflows/${workflow}`,
 })
 
-export const diag: GitHubDiag = {
-  repo: 'Rajesh10222002/qco-boomi-cicd', ref: 'main', credentials: 'github-app', ok: true, error: null,
-  repo_info: { full_name: 'Rajesh10222002/qco-boomi-cicd', private: true, default_branch: 'main',
-    workflows: ['cd.yml', 'ci.yml', 'deployment-history.yml', 'extension-probe.yml', 'list-processes.yml', 'rollback.yml'] },
-}
+const review = (process_name: string, compare: Compare): Review => ({
+  process_name: process_name || P1, component_id: 'c1', compare, requested_by: 'rajesh@example.com',
+  run_url: `${repo}/actions/runs/1005`, generated_at: ago(9),
+  dev: { package_id: current[0].package_id, version: 'v1.2' },
+  pd: { package_id: current[1].package_id, description: 'v1.1 — deployed 2 days ago' },
+  checklist: {
+    title: `${process_name || P1} (package ${current[0].package_id})`,
+    counts: { passed: 9, failed: 2, review: 1, total: 12 },
+    results: [
+      ['Structure & Naming', 'Process name follows naming convention', 'FAIL', 'Name does not match PR_LOAD_<Domain>_<Object>_<Direction>_<Target>'],
+      ['Structure & Naming', 'All shapes are labelled clearly', 'PASS', '14 of 14 shapes have a label or a named component'],
+      ['Structure & Naming', 'Sub-processes used appropriately', 'PASS', '2 sub-process calls'],
+      ['Structure & Naming', 'Process description populated', 'PASS', 'Description is 120 characters'],
+      ['Structure & Naming', 'No test data or test-only shapes', 'PASS', 'No test markers found'],
+      ['Connectors & Connections', 'Credentials stored in connection extensions', 'PASS', 'No literal credentials in the process'],
+      ['Data Handling & Mapping', 'Scripting in maps is minimal and commented', 'REVIEW', '1 map script of 22 lines: check comments'],
+      ['Data Handling & Mapping', 'Dynamic properties used correctly', 'PASS', '4 dynamic properties'],
+      ['Error Handling', 'Try/Catch handles all error types', 'PASS', 'Try/Catch with catchAll=true'],
+      ['Error Handling', 'Error notifications configured', 'FAIL', 'No mail / Slack / Teams connector on the error path'],
+      ['Error Handling', 'Failed documents written to a dead-letter path', 'PASS', 'Database connector on the catch path'],
+      ['Error Handling', 'Retry logic for transient failures', 'PASS', 'retryCount=3 on the HTTP connector'],
+    ].map(([section, item, status, evidence]) => ({ subject: `Parent process: ${process_name || P1}`, section, item, status: status as any, evidence })),
+  },
+  diff: {
+    available: true, mode: 'structural', from_label: 'package 1b2c3d4e (component v7)', to_label: 'package 9a0e34b6 (component v9)',
+    changes: [
+      { kind: 'added', path: "process -> shapes -> shape 'shape12'", detail: "added (shapetype='connectoraction', userlabel='Notify on error')", text: '' },
+      { kind: 'changed', path: "process -> shapes -> shape 'shape4' -> configuration -> map", detail: "attribute 'mapId' changed from 'a1f…' to 'b72…'", text: '' },
+      { kind: 'changed', path: "process -> shapes -> shape 'shape7'", detail: "attribute 'userlabel' changed from 'Insert prospect' to 'Upsert prospect'", text: '' },
+      { kind: 'removed', path: "process -> shapes -> shape 'shape9'", detail: "removed (shapetype='message', userlabel='debug output')", text: '' },
+      { kind: 'changed', path: "process -> shapes -> shape 'shape2' -> dragpoints -> dragpoint 'shape2.dragpoint1'", detail: "attribute 'toShape' changed from 'shape9' to 'shape12'", text: '' },
+    ],
+  },
+})
+
+export const reviewState = (process_name: string, compare: Compare): ReviewState => ({
+  run: runs[1],
+  review: review(process_name, compare),
+})

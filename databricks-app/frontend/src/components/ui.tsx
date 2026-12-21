@@ -1,87 +1,164 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { api } from '../api'
-import type { DispatchResult, Run, RunDetail } from '../types'
+import { useData } from '../lib/data'
+import { ENV_LABEL, STATUS_LABEL, short, timeAgo, type ProcessStatus } from '../lib/state'
+import type { Deployment, DispatchResult, Run, RunDetail } from '../types'
+import { Icon, type IconName } from './Icon'
 
 // ---------------------------------------------------------------- data hook
-export function useAsync<T>(fn: () => Promise<T>, deps: unknown[] = [], refreshMs?: number) {
+export function useAsync<T>(fn: () => Promise<T>, deps: unknown[] = []) {
   const [data, setData] = useState<T | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const fnRef = useRef(fn)
   fnRef.current = fn
-
   const reload = useCallback(() => {
     setLoading(true)
-    return fnRef
-      .current()
-      .then((d) => {
-        setData(d)
-        setError(null)
-      })
+    return fnRef.current()
+      .then((d) => { setData(d); setError(null) })
       .catch((e: Error) => setError(e.message))
       .finally(() => setLoading(false))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps)
-
-  useEffect(() => {
-    reload()
-    if (!refreshMs) return
-    const t = setInterval(reload, refreshMs)
-    return () => clearInterval(t)
-  }, [reload, refreshMs])
-
-  return { data, error, loading, reload }
+  useEffect(() => { reload() }, [reload])
+  return { data, error, loading, reload, setData }
 }
 
-// ---------------------------------------------------------------- layout bits
-export function PageHeader({ title, subtitle, actions }: { title: string; subtitle?: ReactNode; actions?: ReactNode }) {
+// ---------------------------------------------------------------- layout
+export function PageHeader({ eyebrow, title, subtitle, actions }: {
+  eyebrow?: string; title: string; subtitle?: ReactNode; actions?: ReactNode
+}) {
   return (
-    <div className="mb-6 flex items-start justify-between gap-4">
+    <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
       <div>
-        <h1 className="text-2xl font-semibold text-navy">{title}</h1>
-        {subtitle && <p className="mt-1 max-w-3xl text-sm text-slate-600">{subtitle}</p>}
+        {eyebrow && <div className="eyebrow mb-1">{eyebrow}</div>}
+        <h1 className="text-5xl leading-none text-carbon">{title}</h1>
+        {subtitle && <p className="mt-3 max-w-3xl text-base text-carbon-2">{subtitle}</p>}
       </div>
-      {actions}
+      {actions && <div className="flex flex-wrap gap-3">{actions}</div>}
     </div>
   )
 }
 
-export function ErrorBanner({ message }: { message: string | null }) {
-  if (!message) return null
+export function Card({ title, icon, actions, children, className = '' }: {
+  title?: string; icon?: IconName; actions?: ReactNode; children: ReactNode; className?: string
+}) {
   return (
-    <div role="alert" className="mb-4 rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
-      {message}
+    <section className={`card ${className}`}>
+      {(title || actions) && (
+        <div className="mb-4 flex items-center justify-between gap-3">
+          {title && (
+            <h2 className="flex items-center gap-2 text-2xl text-carbon">
+              {icon && <Icon name={icon} className="h-5 w-5 text-infrared" />}
+              {title}
+            </h2>
+          )}
+          {actions}
+        </div>
+      )}
+      {children}
+    </section>
+  )
+}
+
+export function Alert({ kind = 'error', children }: { kind?: 'error' | 'info' | 'warn' | 'success'; children: ReactNode }) {
+  if (!children) return null
+  const style = {
+    error: 'border-infrared/30 bg-infrared/5 text-infrared-dark',
+    warn: 'border-bolt/40 bg-bolt/10 text-carbon',
+    info: 'border-carbon-7 bg-carbon-8 text-carbon-1',
+    success: 'border-emerald-200 bg-emerald-50 text-emerald-900',
+  }[kind]
+  const icon: IconName = kind === 'error' ? 'alert' : kind === 'success' ? 'check' : 'info'
+  return (
+    <div role={kind === 'error' ? 'alert' : 'status'} className={`mb-4 flex items-start gap-3 rounded border px-4 py-3 text-sm ${style}`}>
+      <Icon name={icon} className="mt-0.5 h-4 w-4 shrink-0" />
+      <div>{children}</div>
     </div>
   )
 }
 
-export function Empty({ children }: { children: ReactNode }) {
-  return <p className="py-6 text-center text-sm text-slate-500">{children}</p>
+export function Empty({ icon = 'info', children }: { icon?: IconName; children: ReactNode }) {
+  return (
+    <div className="flex flex-col items-center gap-2 py-10 text-center text-sm text-carbon-3">
+      <Icon name={icon} className="h-8 w-8 text-carbon-6" />
+      <div>{children}</div>
+    </div>
+  )
 }
 
-export const fmt = (iso?: string) => (iso ? new Date(iso).toLocaleString() : '')
-export const short = (id?: string) => (id ? `${id.slice(0, 8)}…` : '')
+export function Spinner({ className = 'h-4 w-4' }: { className?: string }) {
+  return <span className={`inline-block animate-spin rounded-full border-2 border-current border-t-transparent ${className}`} />
+}
 
-// ---------------------------------------------------------------- status
-const PILL: Record<string, string> = {
-  success: 'bg-emerald-100 text-emerald-800',
-  failure: 'bg-red-100 text-red-800',
-  cancelled: 'bg-slate-200 text-slate-700',
-  skipped: 'bg-slate-200 text-slate-700',
-  waiting: 'bg-amber-100 text-amber-800',
-  running: 'bg-sky-100 text-sky-800',
+export function Stat({ label, value, icon, tone = 'carbon', hint }: {
+  label: string; value: ReactNode; icon: IconName; tone?: 'carbon' | 'infrared' | 'bolt'; hint?: string
+}) {
+  const ring = { carbon: 'bg-carbon-8 text-carbon', infrared: 'bg-infrared text-white', bolt: 'bg-bolt text-white' }[tone]
+  return (
+    <div className="card flex items-center gap-4 p-5">
+      <div className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-lg ${ring}`}>
+        <Icon name={icon} className="h-6 w-6" />
+      </div>
+      <div className="min-w-0">
+        <div className="font-heading text-4xl leading-none text-carbon">{value}</div>
+        <div className="mt-1 text-xs font-bold uppercase tracking-brand text-carbon-3">{label}</div>
+        {hint && <div className="text-xs text-carbon-4">{hint}</div>}
+      </div>
+    </div>
+  )
+}
+
+export function Segmented<T extends string>({ value, onChange, options }: {
+  value: T; onChange: (v: T) => void; options: { value: T; label: string; hint?: string }[]
+}) {
+  return (
+    <div className="grid gap-2 sm:grid-flow-col">
+      {options.map((o) => (
+        <button key={o.value} type="button" onClick={() => onChange(o.value)}
+          className={`rounded border-2 px-4 py-3 text-left transition-colors ${
+            value === o.value ? 'border-infrared bg-infrared/5' : 'border-carbon-7 bg-white hover:border-carbon-5'}`}>
+          <div className="text-sm font-bold text-carbon">{o.label}</div>
+          {o.hint && <div className="mt-0.5 text-xs text-carbon-3">{o.hint}</div>}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------- statuses
+export function ProcessStatusChip({ status }: { status: ProcessStatus }) {
+  const style: Record<ProcessStatus, string> = {
+    'in-sync': 'bg-emerald-50 text-emerald-800',
+    ready: 'bg-bolt/15 text-bolt-dark',
+    'dev-only': 'bg-carbon-8 text-carbon-2',
+    'pd-only': 'bg-carbon-8 text-carbon-2',
+    'not-deployed': 'bg-carbon-8 text-carbon-4',
+  }
+  return <span className={`chip ${style[status]}`}>{STATUS_LABEL[status]}</span>
 }
 
 export function runState(r: Pick<Run, 'status' | 'conclusion'>): { key: string; label: string } {
-  if (r.status === 'completed') return { key: r.conclusion || 'cancelled', label: r.conclusion || 'completed' }
-  if (r.status === 'waiting') return { key: 'waiting', label: 'awaiting approval' }
-  return { key: 'running', label: r.status.replace('_', ' ') }
+  if (r.status === 'completed') {
+    const c = r.conclusion || 'cancelled'
+    return { key: c, label: { success: 'Succeeded', failure: 'Failed', cancelled: 'Cancelled', skipped: 'Skipped' }[c] ?? c }
+  }
+  if (r.status === 'waiting') return { key: 'waiting', label: 'Waiting for approval' }
+  if (r.status === 'queued' || r.status === 'pending' || r.status === 'requested') return { key: 'running', label: 'Queued' }
+  return { key: 'running', label: 'Running' }
 }
 
-export function StatusPill({ run }: { run: Pick<Run, 'status' | 'conclusion'> }) {
+export function RunStatus({ run }: { run: Pick<Run, 'status' | 'conclusion'> }) {
   const s = runState(run)
+  const style: Record<string, string> = {
+    success: 'bg-emerald-50 text-emerald-800',
+    failure: 'bg-infrared/10 text-infrared-dark',
+    waiting: 'bg-bolt/15 text-bolt-dark',
+    running: 'bg-carbon-8 text-carbon-1',
+  }
   return (
-    <span className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-medium ${PILL[s.key] ?? PILL.running}`}>
+    <span className={`chip ${style[s.key] ?? 'bg-carbon-8 text-carbon-3'}`}>
+      {s.key === 'running' && <Spinner className="h-3 w-3" />}
       {s.label}
     </span>
   )
@@ -89,9 +166,29 @@ export function StatusPill({ run }: { run: Pick<Run, 'status' | 'conclusion'> })
 
 export const isActive = (r: Pick<Run, 'status'>) => r.status !== 'completed'
 
-// ---------------------------------------------------------------- after a dispatch
-/** Shows the run a form just started and follows it until it finishes. */
-export function RunTracker({ result }: { result: DispatchResult }) {
+export function EnvCard({ env, d, highlight }: { env: 'dev' | 'prod'; d?: Deployment; highlight?: boolean }) {
+  return (
+    <div className={`rounded-lg border-2 p-5 ${highlight ? 'border-infrared' : 'border-carbon-7'} bg-white`}>
+      <div className="text-xs font-bold uppercase tracking-label text-carbon-3">{ENV_LABEL[env]}</div>
+      {d ? (
+        <>
+          <div className="mt-1 font-heading text-4xl leading-none text-carbon">{d.version || '—'}</div>
+          <div className="mt-2 text-xs text-carbon-3">
+            Package <span className="mono" title={d.package_id}>{short(d.package_id)}</span> · {timeAgo(d.deployed_at)}
+          </div>
+          {d.deployed_by && <div className="text-xs text-carbon-3">by {d.deployed_by}</div>}
+        </>
+      ) : (
+        <div className="mt-1 font-heading text-3xl leading-none text-carbon-5">NOT DEPLOYED</div>
+      )}
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------- after a request
+/** Follows the run a request started until it finishes. */
+export function RunTracker({ result, what }: { result: DispatchResult; what: string }) {
+  const { reload } = useData()
   const [run, setRun] = useState<RunDetail | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -99,58 +196,57 @@ export function RunTracker({ result }: { result: DispatchResult }) {
     if (!result.run_id) return
     let stop = false
     const tick = () =>
-      api
-        .run(result.run_id!)
+      api.run(result.run_id!)
         .then((r) => {
           if (stop) return
           setRun(r)
           setError(null)
           if (isActive(r)) setTimeout(tick, 5000)
+          else reload()
         })
         .catch((e: Error) => !stop && setError(e.message))
     tick()
-    return () => {
-      stop = true
-    }
-  }, [result.run_id])
+    return () => { stop = true }
+  }, [result.run_id, reload])
 
+  const done = run && !isActive(run)
+  const ok = done && run.conclusion === 'success'
   return (
-    <div className="card mt-6 border-navy-600/30 bg-navy-50">
-      <div className="flex flex-wrap items-center gap-3">
-        <span className="font-medium text-navy">Run started</span>
-        {run && <StatusPill run={run} />}
-        <a className="text-sm text-sky-700 underline" href={result.run_url || result.actions_url} target="_blank" rel="noreferrer">
-          {result.run_url ? 'Open run in GitHub' : 'Open workflow in GitHub'}
+    <div className={`card mt-6 border-l-4 ${ok ? 'border-l-emerald-600' : done ? 'border-l-infrared' : 'border-l-bolt'}`}>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <span className="text-base font-bold text-carbon">{what}</span>
+          {run ? <RunStatus run={run} /> : <span className="chip bg-carbon-8 text-carbon-1"><Spinner className="h-3 w-3" /> Starting</span>}
+        </div>
+        <a className="btn-ghost" href={result.run_url || result.actions_url} target="_blank" rel="noreferrer">
+          View details <Icon name="external" className="h-4 w-4" />
         </a>
       </div>
-      {!result.run_id && (
-        <p className="mt-2 text-sm text-slate-600">
-          GitHub didn't return the run id; it will appear on the Runs page within a few seconds.
-        </p>
-      )}
       {run?.waiting_for_approval && (
-        <p className="mt-3 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">
-          Waiting for a required reviewer. Approve it in GitHub on the run page under <b>Review deployments</b>.
-        </p>
+        <Alert kind="warn">
+          Waiting for approval. The approver reviews the request and approves it in GitHub under{' '}
+          <b>Review deployments</b> on the{' '}
+          <a className="link" href={run.html_url} target="_blank" rel="noreferrer">request page</a>.
+        </Alert>
       )}
       {run && run.jobs.length > 0 && (
-        <ul className="mt-3 space-y-1 text-sm">
-          {run.jobs.map((j) => (
+        <ol className="mt-4 flex flex-wrap items-center gap-2 text-sm">
+          {run.jobs.map((j, i) => (
             <li key={j.name} className="flex items-center gap-2">
-              <StatusPill run={{ status: j.status, conclusion: j.conclusion }} />
-              <a href={j.html_url} target="_blank" rel="noreferrer" className="hover:underline">
-                {j.name}
-              </a>
+              {i > 0 && <Icon name="arrow" className="h-4 w-4 text-carbon-5" />}
+              <span className="rounded border border-carbon-7 px-2.5 py-1">
+                {j.name.replace(/[-_]/g, ' ')} <RunStatus run={{ status: j.status, conclusion: j.conclusion }} />
+              </span>
             </li>
           ))}
-        </ul>
+        </ol>
       )}
-      <ErrorBanner message={error} />
+      {error && <div className="mt-3"><Alert>{error}</Alert></div>}
     </div>
   )
 }
 
-/** Wraps a form submit: busy state, error text, and the run it started. */
+/** Wraps a request button: busy state, error text, and the run it started. */
 export function useDispatch() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -167,5 +263,5 @@ export function useDispatch() {
       setBusy(false)
     }
   }
-  return { busy, error, result, submit }
+  return { busy, error, result, submit, reset: () => setResult(null) }
 }

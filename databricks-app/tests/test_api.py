@@ -229,3 +229,82 @@ def test_bad_private_key_error_says_what_was_received(monkeypatch, value, hint):
         github_app._app_jwt(get_settings())
     assert hint in str(e.value)
     assert "abc123" not in str(e.value) and "not-base64" not in str(e.value)  # never echo key material
+
+
+# ---------------------------------------------------------------- artifacts (catalog + reviews)
+def _zip(filename, obj):
+    import io as _io, json as _json, zipfile as _zf
+    buf = _io.BytesIO()
+    with _zf.ZipFile(buf, "w") as z:
+        z.writestr(filename, _json.dumps(obj))
+    return buf.getvalue()
+
+
+class ArtifactGitHub(FakeGitHub):
+    CATALOG = {"generated_at": "2026-12-21T02:17:00+00:00",
+               "components": [{"name": "Proc A", "componentId": "c1", "latestPackageId": ""}]}
+    REVIEW = {"process_name": "Proc A", "compare": "dev-vs-pd",
+              "checklist": {"counts": {"passed": 10, "failed": 1, "review": 1, "total": 12}, "results": []},
+              "diff": {"available": True, "changes": [{"kind": "added", "path": "p", "detail": "added", "text": "p: added"}]}}
+    REVIEW_RUN = {**RUN, "id": 77, "path": ".github/workflows/review.yml", "status": "completed",
+                  "conclusion": "success", "display_title": "Review · Proc A · dev-vs-pd · by rajesh@example.com"}
+
+    def handler(self, request):
+        self.calls.append(request)
+        p = request.url.path
+        if request.url.host == "blob.example.net":
+            body = _zip("process_catalog.json", self.CATALOG) if "catalog" in p else _zip("review.json", self.REVIEW)
+            return httpx.Response(200, content=body)
+        if p == "/repos/o/r/actions/artifacts":
+            return httpx.Response(200, json={"artifacts": [
+                {"id": 5, "name": "process-catalog", "expired": True, "created_at": "2026-12-22"},
+                {"id": 6, "name": "process-catalog", "expired": False, "created_at": "2026-12-21"}]})
+        if p == "/repos/o/r/actions/runs/77/artifacts":
+            return httpx.Response(200, json={"artifacts": [{"id": 9, "name": "review", "expired": False}]})
+        if p == "/repos/o/r/actions/artifacts/6/zip":
+            return httpx.Response(302, headers={"location": "https://blob.example.net/catalog.zip"})
+        if p == "/repos/o/r/actions/artifacts/9/zip":
+            return httpx.Response(302, headers={"location": "https://blob.example.net/review.zip"})
+        if p == "/repos/o/r/actions/workflows/review.yml/runs":
+            return httpx.Response(200, json={"workflow_runs": [self.REVIEW_RUN]})
+        if p == "/repos/o/r/actions/runs/77":
+            return httpx.Response(200, json=self.REVIEW_RUN)
+        if p == "/repos/o/r/actions/runs/77/jobs":
+            return httpx.Response(200, json={"jobs": []})
+        return super().handler(request)
+
+
+def test_process_catalog_from_latest_unexpired_artifact_without_leaking_token(env):
+    from routers import catalog
+    catalog._catalog_cache.update(at=0.0, value=None)
+    fake = ArtifactGitHub()
+    r = make_client(fake).get("/api/processes", headers=USER)
+    assert r.status_code == 200, r.text
+    assert r.json() == {"components": ArtifactGitHub.CATALOG["components"], "generated_at": "2026-12-21T02:17:00+00:00"}
+    blob = [c for c in fake.calls if c.url.host == "blob.example.net"]
+    assert len(blob) == 1 and "authorization" not in blob[0].headers
+
+
+def test_no_catalog_yet_is_empty_list(env, monkeypatch):
+    from routers import catalog
+    catalog._catalog_cache.update(at=0.0, value=None)
+    fake = ArtifactGitHub()
+    monkeypatch.setattr(fake, "handler", lambda req: httpx.Response(200, json={"artifacts": []}))
+    assert make_client(fake).get("/api/processes", headers=USER).json() == {"components": [], "generated_at": None}
+
+
+def test_start_review_dispatches_with_sso_user(env):
+    fake = FakeGitHub()
+    r = make_client(fake).post("/api/reviews", headers=USER, json={"process_name": "Proc A", "compare": "latest-vs-dev"})
+    assert r.status_code == 200, r.text
+    path, body = dispatch_body(fake)
+    assert path.endswith("/review.yml/dispatches")
+    assert body["inputs"] == {"process_name": "Proc A", "compare": "latest-vs-dev", "requested_by": "rajesh@example.com"}
+
+
+def test_latest_review_matches_title_and_returns_artifact(env):
+    c = make_client(ArtifactGitHub())
+    r = c.get("/api/reviews/latest?process_name=proc a&compare=dev-vs-pd", headers=USER).json()
+    assert r["run"]["id"] == 77 and r["review"]["checklist"]["counts"]["failed"] == 1
+    assert c.get("/api/reviews/latest?process_name=Other&compare=dev-vs-pd", headers=USER).json() == {"run": None, "review": None}
+    assert c.get("/api/reviews/77", headers=USER).json()["review"]["diff"]["changes"][0]["kind"] == "added"

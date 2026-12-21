@@ -1,75 +1,87 @@
-import { useState, type FormEvent } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
 import { api } from '../api'
-import { ErrorBanner, PageHeader, RunTracker, fmt, short, useAsync, useDispatch } from '../components/ui'
-import ProcessInput from './ProcessInput'
+import { Icon } from '../components/Icon'
+import { ProcessSelect } from '../components/ProcessSelect'
+import { ChecklistScore } from '../components/ReviewView'
+import { Alert, Card, Empty, EnvCard, PageHeader, RunTracker, Spinner, useDispatch } from '../components/ui'
+import { useData } from '../lib/data'
+import { useReview } from '../lib/review'
+import { timeAgo } from '../lib/state'
 
 export default function PromotePage() {
   const [params] = useSearchParams()
+  const { rows } = useData()
   const [process, setProcess] = useState(params.get('process') ?? '')
-  const [mode, setMode] = useState<'dry-run' | 'apply'>('dry-run')
   const d = useDispatch()
-  const current = useAsync(() => api.current())
+  const rv = useReview(process, 'dev-vs-pd')
 
-  const name = process.trim().toLowerCase()
-  const find = (env: string) => current.data?.find((x) => x.process_name.toLowerCase() === name && x.environment === env)
-  const dev = find('dev')
-  const prod = find('prod')
-
-  const submit = (e: FormEvent) => {
-    e.preventDefault()
-    d.submit(() => api.promote({ process_name: process.trim(), extensions_mode: mode }))
-  }
+  const row = rows.find((r) => r.name === process)
+  const same = !!row?.dev && row.dev.package_id === row.prod?.package_id
+  const failed = rv.review?.checklist.counts?.failed ?? 0
+  const q = `?process=${encodeURIComponent(process)}`
 
   return (
     <>
-      <PageHeader
-        title="Promote to PD"
-        subtitle="Deploys the package currently in Dev to PD (cd.yml). The run opens a tracking issue with a before/after diff, then waits for the production reviewer to approve in GitHub."
-      />
-      <form onSubmit={submit} className="card max-w-2xl space-y-4">
-        <ProcessInput value={process} onChange={setProcess} />
+      <PageHeader eyebrow="Step 2" title="Promote to PD"
+        subtitle="Takes the exact package running in Dev and deploys it to PD, after an approver signs off." />
 
-        {name && current.data && (
-          <div className="grid grid-cols-2 gap-3 text-sm">
-            {[['Dev (will be promoted)', dev], ['PD (now)', prod]].map(([label, x]: any) => (
-              <div key={label} className="rounded-md border border-slate-200 p-3">
-                <div className="text-xs uppercase tracking-wide text-slate-500">{label}</div>
-                {x ? (
-                  <>
-                    <div className="font-medium">{x.version || '—'}</div>
-                    <div className="mono text-slate-500" title={x.package_id}>{short(x.package_id)} · {fmt(x.deployed_at)}</div>
-                  </>
+      <Card className="mb-6">
+        <ProcessSelect value={process} onChange={setProcess} label="Process to promote" />
+      </Card>
+
+      {process && (
+        <>
+          <div className="mb-6 grid items-center gap-4 md:grid-cols-[1fr_auto_1fr]">
+            <EnvCard env="dev" d={row?.dev} />
+            <Icon name="arrow" className="mx-auto h-8 w-8 rotate-90 text-infrared md:rotate-0" />
+            <EnvCard env="prod" d={row?.prod} highlight />
+          </div>
+
+          <div className="grid gap-6 xl:grid-cols-2">
+            <Card title="Before you promote" icon="shield"
+              actions={<Link className="btn-ghost" to={`/review${q}`}>Full review <Icon name="arrow" className="h-4 w-4" /></Link>}>
+              {rv.loading ? <div className="py-6 text-center"><Spinner /></div>
+                : rv.review ? (
+                  <div className="space-y-4">
+                    <ChecklistScore checklist={rv.review.checklist} />
+                    <div className="text-sm text-carbon-2">
+                      <b>{rv.review.diff.changes?.length ?? 0}</b> differences between PD and Dev · checked {timeAgo(rv.review.generated_at)}
+                    </div>
+                    {failed > 0 && <Alert kind="warn">{failed} checklist item{failed === 1 ? '' : 's'} failed. Check them before you ask for approval.</Alert>}
+                  </div>
                 ) : (
-                  <div className="text-slate-400">nothing in the ledger</div>
+                  <Empty icon="shield">
+                    No review yet.{' '}
+                    <button type="button" className="link" onClick={rv.start} disabled={!!rv.running}>
+                      {rv.running ? 'Reviewing…' : 'Run one now'}
+                    </button>
+                  </Empty>
                 )}
-              </div>
-            ))}
-          </div>
-        )}
-        {name && current.data && !dev && (
-          <p className="text-xs text-slate-500">
-            No Dev row in the ledger. The workflow will fall back to what Boomi says is deployed in Dev, and fail if there's nothing.
-          </p>
-        )}
+            </Card>
 
-        <fieldset>
-          <legend className="label">Environment extensions</legend>
-          <div className="flex gap-4 text-sm">
-            {(['dry-run', 'apply'] as const).map((m) => (
-              <label key={m} className="flex items-center gap-2">
-                <input type="radio" name="mode" checked={mode === m} onChange={() => setMode(m)} />
-                {m === 'dry-run' ? 'Dry run (show what would be set)' : 'Apply'}
-              </label>
-            ))}
+            <Card title="Request promotion" icon="zap">
+              {!row?.dev ? (
+                <Alert kind="info">This process isn't in Dev yet. <Link className="link" to={`/build${q}`}>Build it to Dev</Link> first.</Alert>
+              ) : same ? (
+                <Alert kind="success">PD already runs the same package as Dev ({row.dev.version}). Nothing to promote.</Alert>
+              ) : (
+                <p className="mb-4 text-sm text-carbon-2">
+                  PD moves from <b>{row.prod?.version || 'nothing'}</b> to <b>{row.dev.version}</b>. A change record is opened
+                  and the approver gets a request to sign off before anything is deployed.
+                </p>
+              )}
+              <Alert>{d.error}</Alert>
+              <button className="btn" disabled={d.busy || !row?.dev || same}
+                onClick={() => d.submit(() => api.promote({ process_name: process }))}>
+                <Icon name="zap" className="h-4 w-4" /> {d.busy ? 'Starting…' : 'Request promotion to PD'}
+              </button>
+            </Card>
           </div>
-          <p className="mt-1 text-xs text-slate-500">Only used when the backend repo variable EXT_SYNC is true.</p>
-        </fieldset>
+        </>
+      )}
 
-        <ErrorBanner message={d.error} />
-        <button className="btn" disabled={d.busy || !process.trim()}>{d.busy ? 'Starting…' : 'Request promotion to PD'}</button>
-      </form>
-      {d.result && <RunTracker result={d.result} />}
+      {d.result && <RunTracker result={d.result} what={`Promote ${process} to PD`} />}
     </>
   )
 }

@@ -1,14 +1,45 @@
+/* Brand fonts are licensed, and this repo is public, so the font files are
+   not committed: use them where they're installed, otherwise the fallbacks
+   in tailwind.config.js apply. */
+@font-face {
+  font-family: 'Alternate Gothic Extra Condensed ATF';
+  src: local('Alternate Gothic Extra Condensed ATF'), local('AlternateGothicExtraCondensedATF-Regular');
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Proxima Nova';
+  src: local('Proxima Nova'), local('ProximaNova-Regular');
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Proxima Nova';
+  src: local('Proxima Nova Bold'), local('ProximaNova-Bold');
+  font-weight: 700;
+  font-display: swap;
+}
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
+@layer base {
+  body { @apply bg-carbon-8 font-sans text-carbon antialiased; }
+  h1, h2, h3 { @apply font-heading uppercase tracking-brand; }
+}
+
 @layer components {
-  .card { @apply rounded-lg border border-slate-200 bg-white p-5 shadow-sm; }
-  .label { @apply mb-1 block text-sm font-medium text-slate-700; }
-  .input { @apply w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-navy-600 focus:outline-none focus:ring-1 focus:ring-navy-600; }
-  .btn { @apply inline-flex items-center gap-2 rounded-md bg-navy px-4 py-2 text-sm font-medium text-white hover:bg-navy-600 disabled:cursor-not-allowed disabled:opacity-50; }
-  .btn-secondary { @apply inline-flex items-center gap-2 rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50; }
-  .th { @apply px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-slate-500; }
-  .td { @apply px-3 py-2 text-sm text-slate-700; }
+  .card { @apply rounded-lg border border-carbon-7 bg-white p-6; }
+  .eyebrow { @apply text-xs font-bold uppercase tracking-label text-infrared; }
+  .label { @apply mb-1.5 block text-sm font-bold text-carbon; }
+  .hint { @apply mt-1.5 text-xs text-carbon-3; }
+  .input { @apply w-full rounded border border-carbon-6 bg-white px-3 py-2.5 text-sm text-carbon placeholder:text-carbon-4 focus:border-infrared focus:outline-none focus:ring-1 focus:ring-infrared; }
+  .btn { @apply inline-flex items-center justify-center gap-2 rounded bg-infrared px-5 py-2.5 text-sm font-bold text-white transition-colors hover:bg-infrared-dark disabled:cursor-not-allowed disabled:bg-carbon-6; }
+  .btn-outline { @apply inline-flex items-center justify-center gap-2 rounded border-2 border-carbon bg-white px-5 py-2 text-sm font-bold text-carbon transition-colors hover:bg-carbon hover:text-white disabled:cursor-not-allowed disabled:border-carbon-6 disabled:text-carbon-5 disabled:hover:bg-white; }
+  .btn-ghost { @apply inline-flex items-center gap-1.5 rounded px-2 py-1 text-sm font-bold text-infrared hover:bg-infrared/5; }
+  .link { @apply font-bold text-infrared hover:underline; }
+  .th { @apply px-4 py-3 text-left text-xs font-bold uppercase tracking-brand text-carbon-3; }
+  .td { @apply px-4 py-3 text-sm text-carbon; }
   .mono { @apply font-mono text-xs; }
+  .chip { @apply inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-bold; }
 }

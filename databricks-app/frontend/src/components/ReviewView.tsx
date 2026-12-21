@@ -1,0 +1,198 @@
+import { useMemo, useState } from 'react'
+import type { Checklist, ChecklistItem, ChecklistStatus, Diff, DiffChange, Review } from '../types'
+import { fmtDate } from '../lib/state'
+import { Icon } from './Icon'
+import { Card, Empty } from './ui'
+
+const STATUS_STYLE: Record<ChecklistStatus, { icon: 'check' | 'x' | 'eye'; color: string; label: string }> = {
+  PASS: { icon: 'check', color: 'text-emerald-700', label: 'Passed' },
+  FAIL: { icon: 'x', color: 'text-infrared', label: 'Failed' },
+  REVIEW: { icon: 'eye', color: 'text-bolt-dark', label: 'Needs a look' },
+}
+
+/** Score + counts in one line, for summaries on other pages. */
+export function ChecklistScore({ checklist }: { checklist: Checklist }) {
+  const c = checklist.counts
+  if (!c || !c.total) return <span className="text-sm text-carbon-3">No checklist result</span>
+  const pct = Math.round((c.passed / c.total) * 100)
+  return (
+    <div>
+      <div className="flex items-baseline gap-3">
+        <span className="font-heading text-5xl leading-none text-carbon">{pct}%</span>
+        <span className="text-sm text-carbon-2">{c.passed} of {c.total} checks passed</span>
+      </div>
+      <div className="mt-3 flex h-2.5 overflow-hidden rounded-full bg-carbon-7">
+        <div className="bg-emerald-600" style={{ width: `${(c.passed / c.total) * 100}%` }} />
+        <div className="bg-bolt" style={{ width: `${(c.review / c.total) * 100}%` }} />
+        <div className="bg-infrared" style={{ width: `${(c.failed / c.total) * 100}%` }} />
+      </div>
+      <div className="mt-2 flex gap-4 text-xs font-bold">
+        <span className="text-emerald-700">{c.passed} passed</span>
+        <span className="text-bolt-dark">{c.review} to look at</span>
+        <span className="text-infrared">{c.failed} failed</span>
+      </div>
+    </div>
+  )
+}
+
+export function ChecklistPanel({ checklist }: { checklist: Checklist }) {
+  const [show, setShow] = useState<'all' | ChecklistStatus>('all')
+  const [open, setOpen] = useState<string | null>(null)
+  const groups = useMemo(() => {
+    const g = new Map<string, Map<string, ChecklistItem[]>>()
+    for (const r of checklist.results ?? []) {
+      if (show !== 'all' && r.status !== show) continue
+      const s = g.get(r.subject) ?? new Map<string, ChecklistItem[]>()
+      s.set(r.section, [...(s.get(r.section) ?? []), r])
+      g.set(r.subject, s)
+    }
+    return g
+  }, [checklist, show])
+
+  if (checklist.error) return <Card title="Checklist" icon="shield"><Empty icon="alert">{checklist.error}</Empty></Card>
+
+  const c = checklist.counts
+  return (
+    <Card title="Checklist" icon="shield">
+      <ChecklistScore checklist={checklist} />
+      <div className="mt-5 flex flex-wrap gap-2">
+        {([['all', `All (${c?.total ?? 0})`], ['FAIL', `Failed (${c?.failed ?? 0})`], ['REVIEW', `To look at (${c?.review ?? 0})`], ['PASS', `Passed (${c?.passed ?? 0})`]] as const).map(([k, l]) => (
+          <button key={k} type="button" onClick={() => setShow(k)}
+            className={`rounded-full border px-3 py-1 text-xs font-bold ${show === k ? 'border-carbon bg-carbon text-white' : 'border-carbon-6 text-carbon-2 hover:border-carbon'}`}>
+            {l}
+          </button>
+        ))}
+      </div>
+      <div className="mt-5 space-y-6">
+        {groups.size === 0 && <Empty icon="check">Nothing in this filter.</Empty>}
+        {[...groups].map(([subject, sections]) => (
+          <div key={subject}>
+            {groups.size > 1 && <div className="mb-2 text-sm font-bold text-carbon">{subject}</div>}
+            {[...sections].map(([section, items]) => (
+              <div key={section} className="mb-4">
+                <div className="mb-1 text-xs font-bold uppercase tracking-brand text-carbon-3">{section}</div>
+                <ul className="divide-y divide-carbon-7 rounded border border-carbon-7">
+                  {items.map((r) => {
+                    const s = STATUS_STYLE[r.status]
+                    const key = `${subject}/${r.item}`
+                    const how = checklist.how?.[r.item]
+                    return (
+                      <li key={key} className="px-4 py-3">
+                        <button type="button" className="flex w-full items-start gap-3 text-left" onClick={() => setOpen(open === key ? null : key)}>
+                          <Icon name={s.icon} className={`mt-0.5 h-5 w-5 shrink-0 ${s.color}`} />
+                          <span className="min-w-0 flex-1">
+                            <span className="block text-sm font-bold text-carbon">{r.item}</span>
+                            <span className="block text-sm text-carbon-2">{r.evidence}</span>
+                          </span>
+                          <span className={`shrink-0 text-xs font-bold ${s.color}`}>{s.label}</span>
+                        </button>
+                        {open === key && how && (
+                          <div className="ml-8 mt-2 rounded bg-carbon-8 px-3 py-2 text-xs text-carbon-2">
+                            <b>How this is checked:</b> {how.how}
+                          </div>
+                        )}
+                      </li>
+                    )
+                  })}
+                </ul>
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
+    </Card>
+  )
+}
+
+const KIND = {
+  added: { icon: 'plus', bar: 'border-l-emerald-600', text: 'text-emerald-700', label: 'Added' },
+  removed: { icon: 'minus', bar: 'border-l-infrared', text: 'text-infrared', label: 'Removed' },
+  changed: { icon: 'pencil', bar: 'border-l-bolt', text: 'text-bolt-dark', label: 'Changed' },
+} as const
+
+/** "process -> shapes -> shape 'shape7'" reads better as "shape 'shape7'" with the path beneath. */
+function where(path: string) {
+  const parts = path.split(' -> ').filter((p) => !/^(object|process|shapes)(\[\d+\])?$/.test(p))
+  return { head: parts[parts.length - 1] || path, trail: parts.slice(0, -1).join(' › ') }
+}
+
+export function DiffPanel({ diff, fromName, toName }: { diff: Diff; fromName: string; toName: string }) {
+  const [show, setShow] = useState<'all' | DiffChange['kind']>('all')
+  const [limit, setLimit] = useState(25)
+  const changes = diff.changes ?? []
+  const counts = { added: 0, removed: 0, changed: 0 }
+  for (const ch of changes) counts[ch.kind]++
+  const list = changes.filter((c) => show === 'all' || c.kind === show)
+
+  return (
+    <Card title="Code comparison" icon="compare">
+      <div className="mb-5 flex flex-wrap items-center gap-3 text-sm">
+        <span className="rounded bg-carbon-8 px-3 py-1.5"><b>{fromName}</b> <span className="text-carbon-3">{diff.from_label}</span></span>
+        <Icon name="arrow" className="h-4 w-4 text-carbon-4" />
+        <span className="rounded bg-carbon-8 px-3 py-1.5"><b>{toName}</b> <span className="text-carbon-3">{diff.to_label}</span></span>
+      </div>
+
+      {diff.error || diff.available === false ? (
+        <Empty icon="info">{diff.error || diff.reason || 'A comparison is not available for this process.'}</Empty>
+      ) : changes.length === 0 ? (
+        <Empty icon="check">No differences. Both versions are the same.</Empty>
+      ) : (
+        <>
+          <div className="mb-4 grid grid-cols-3 gap-3">
+            {(['added', 'changed', 'removed'] as const).map((k) => (
+              <button key={k} type="button" onClick={() => setShow(show === k ? 'all' : k)}
+                className={`rounded border-2 px-4 py-3 text-left ${show === k ? 'border-carbon' : 'border-carbon-7'}`}>
+                <div className={`font-heading text-3xl leading-none ${KIND[k].text}`}>{counts[k]}</div>
+                <div className="text-xs font-bold uppercase tracking-brand text-carbon-3">{KIND[k].label}</div>
+              </button>
+            ))}
+          </div>
+          <ul className="space-y-2">
+            {list.slice(0, limit).map((c, i) => {
+              const k = KIND[c.kind]
+              const w = where(c.path)
+              return (
+                <li key={i} className={`rounded border border-carbon-7 border-l-4 ${k.bar} bg-white px-4 py-3`}>
+                  {diff.mode === 'raw' ? (
+                    <pre className="mono whitespace-pre-wrap break-all">{c.text}</pre>
+                  ) : (
+                    <div className="flex items-start gap-3">
+                      <Icon name={k.icon} className={`mt-0.5 h-4 w-4 shrink-0 ${k.text}`} />
+                      <div className="min-w-0">
+                        <div className="text-sm font-bold text-carbon">{w.head}</div>
+                        {w.trail && <div className="text-xs text-carbon-4">{w.trail}</div>}
+                        <div className="mt-1 break-words text-sm text-carbon-2">{c.detail}</div>
+                      </div>
+                    </div>
+                  )}
+                </li>
+              )
+            })}
+          </ul>
+          {list.length > limit && (
+            <button type="button" className="btn-ghost mt-3" onClick={() => setLimit(limit + 50)}>
+              Show more ({list.length - limit} left)
+            </button>
+          )}
+        </>
+      )}
+    </Card>
+  )
+}
+
+export function ReviewView({ review }: { review: Review }) {
+  const names = review.compare === 'dev-vs-pd'
+    ? { from: 'PD', to: 'Dev' }
+    : { from: 'Dev', to: 'Latest saved' }
+  return (
+    <div className="space-y-6">
+      <div className="text-sm text-carbon-3">
+        Checked {fmtDate(review.generated_at)}{review.requested_by && <> · requested by {review.requested_by}</>}
+      </div>
+      <div className="grid gap-6 xl:grid-cols-2">
+        <ChecklistPanel checklist={review.checklist} />
+        <DiffPanel diff={review.diff} fromName={names.from} toName={names.to} />
+      </div>
+    </div>
+  )
+}

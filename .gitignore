@@ -10,3 +10,9 @@ node_modules/
 databricks-app/frontend/dist/
 *.tsbuildinfo
 .DS_Store
+
+# Licensed brand fonts: never commit (public repo)
+*.otf
+*.ttf
+*.woff
+*.woff2

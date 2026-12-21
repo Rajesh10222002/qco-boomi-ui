@@ -1,56 +1,84 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
 import { api } from '../api'
-import { ErrorBanner, PageHeader, RunTracker, useDispatch } from '../components/ui'
-import ProcessInput from './ProcessInput'
+import { Icon } from '../components/Icon'
+import { ProcessSelect } from '../components/ProcessSelect'
+import { Alert, Card, EnvCard, PageHeader, RunTracker, useDispatch } from '../components/ui'
+import { useData } from '../lib/data'
+import { nextVersion } from '../lib/state'
+
+const VERSION = /^[A-Za-z0-9._-]{1,40}$/
+const TEXT = /^[^"`$\\\r\n]*$/
 
 export default function BuildPage() {
-  const [process, setProcess] = useState('')
+  const [params] = useSearchParams()
+  const { rows, ledger } = useData()
+  const [process, setProcess] = useState(params.get('process') ?? '')
   const [version, setVersion] = useState('')
-  const [componentId, setComponentId] = useState('')
   const [comment, setComment] = useState('')
   const d = useDispatch()
 
+  const row = rows.find((r) => r.name === process)
+  const suggested = process ? nextVersion(ledger ?? [], process) : ''
+  useEffect(() => { setVersion(suggested) }, [suggested])
+
+  const versionOk = VERSION.test(version.trim())
+  const commentOk = TEXT.test(comment)
   const submit = (e: FormEvent) => {
     e.preventDefault()
-    d.submit(() =>
-      api.build({
-        process_name: process.trim(),
-        version: version.trim(),
-        component_id: componentId.trim() || undefined,
-        comment: comment.trim(),
-      }),
-    )
+    d.submit(() => api.build({ process_name: process.trim(), version: version.trim(), comment: comment.trim() }))
   }
 
   return (
     <>
-      <PageHeader
-        title="Build & Deploy to Dev"
-        subtitle="Packages the Boomi process under a version label, deploys it to Dev, records it in the ledger and runs its tests (ci.yml)."
-      />
-      <form onSubmit={submit} className="card max-w-2xl space-y-4">
-        <ProcessInput value={process} onChange={setProcess} />
-        <div>
-          <label className="label" htmlFor="version">Version</label>
-          <input id="version" className="input" placeholder="v1.1" required pattern="[A-Za-z0-9._\-]{1,40}"
-            value={version} onChange={(e) => setVersion(e.target.value)} />
-          <p className="mt-1 text-xs text-slate-500">Becomes the Boomi package version. Letters, digits, . _ - only.</p>
+      <PageHeader eyebrow="Step 1" title="Build & deploy to Dev"
+        subtitle="Packages the latest saved version of a process in Boomi, gives it a version label and deploys it to Dev." />
+
+      <div className="grid gap-6 xl:grid-cols-5">
+        <form onSubmit={submit} className="card space-y-5 xl:col-span-3">
+          <ProcessSelect value={process} onChange={setProcess} />
+          <div>
+            <label className="label" htmlFor="ver">Version</label>
+            <input id="ver" className="input" value={version} onChange={(e) => setVersion(e.target.value)} placeholder="v1.0" />
+            {version && !versionOk
+              ? <p className="mt-1.5 text-xs text-infrared">Letters, numbers, dots, dashes and underscores only.</p>
+              : <p className="hint">{row?.dev?.version ? <>Dev is on <b>{row.dev.version}</b>. Suggested next: <b>{suggested}</b>.</> : 'Suggested from previous versions of this process.'}</p>}
+          </div>
+          <div>
+            <label className="label" htmlFor="cmt">What changed <span className="font-normal text-carbon-3">(optional)</span></label>
+            <textarea id="cmt" rows={3} maxLength={500} className="input" value={comment} onChange={(e) => setComment(e.target.value)}
+              placeholder="e.g. Added error notification on the catch path" />
+            {!commentOk && <p className="mt-1.5 text-xs text-infrared">Quotes, backticks, $ and backslashes aren't allowed.</p>}
+          </div>
+          <Alert>{d.error}</Alert>
+          <div className="flex flex-wrap items-center gap-3">
+            <button className="btn" disabled={d.busy || !process.trim() || !versionOk || !commentOk}>
+              <Icon name="hammer" className="h-4 w-4" /> {d.busy ? 'Starting…' : 'Build & deploy to Dev'}
+            </button>
+            {process && (
+              <Link className="btn-ghost" to={`/review?process=${encodeURIComponent(process)}&compare=latest-vs-dev`}>
+                <Icon name="eye" className="h-4 w-4" /> Preview changes first
+              </Link>
+            )}
+          </div>
+        </form>
+
+        <div className="space-y-4 xl:col-span-2">
+          {process ? <EnvCard env="dev" d={row?.dev} /> : (
+            <Card><p className="text-sm text-carbon-3">Choose a process to see what's in Dev now.</p></Card>
+          )}
+          <Card title="What happens" icon="info">
+            <ol className="list-decimal space-y-2 pl-5 text-sm text-carbon-2">
+              <li>A change record is opened showing Dev's current version and the new one.</li>
+              <li>If Dev needs approval, an approver signs off.</li>
+              <li>The process is packaged as <b>{version || 'the new version'}</b> and deployed to Dev.</li>
+              <li>The deployment is recorded in the history.</li>
+            </ol>
+          </Card>
         </div>
-        <div>
-          <label className="label" htmlFor="cid">Component ID <span className="font-normal text-slate-500">(optional)</span></label>
-          <input id="cid" className="input mono" placeholder="only if two processes share this name"
-            value={componentId} onChange={(e) => setComponentId(e.target.value)} />
-        </div>
-        <div>
-          <label className="label" htmlFor="comment">Comment <span className="font-normal text-slate-500">(optional)</span></label>
-          <input id="comment" className="input" maxLength={500} value={comment} onChange={(e) => setComment(e.target.value)} />
-        </div>
-        <ErrorBanner message={d.error} />
-        <button className="btn" disabled={d.busy || !process.trim() || !version.trim()}>
-          {d.busy ? 'Starting…' : 'Build & deploy to Dev'}
-        </button>
-      </form>
-      {d.result && <RunTracker result={d.result} />}
+      </div>
+
+      {d.result && <RunTracker result={d.result} what={`Build ${process} ${version}`} />}
     </>
   )
 }

@@ -11,14 +11,21 @@ for identity, and a GitHub App (no PAT) to dispatch workflows.
 
 ## What it does
 
+Quanta-branded (Infrared/Bolt/Carbon, Alternate Gothic + Proxima Nova).
+Processes are picked from a dropdown fed by the backend's `process-catalog`
+artifact (`list-processes.yml`, daily + "Refresh list").
+
 | Page | Calls | Backend workflow |
 |---|---|---|
-| Overview | `GET /api/deployments/current`, `GET /api/runs` | reads `deployments/current.csv` and recent runs |
-| Build & Deploy to Dev | `POST /api/build` | `ci.yml` |
+| Dashboard | current, ledger, runs | reads `deployments/*.csv` and recent runs |
+| Processes / process detail | `GET /api/processes`, `POST /api/processes/refresh` | `list-processes.yml` (`process-catalog` artifact) |
+| Build to Dev | `POST /api/build` | `ci.yml` |
+| Review & Compare | `POST /api/reviews`, `GET /api/reviews/latest`, `GET /api/reviews/{run_id}` | `review.yml` (`review` artifact: checklist + structural diff) |
 | Promote to PD | `POST /api/promote` | `cd.yml` (waits for the `production` reviewer in GitHub) |
-| Rollback | `POST /api/rollback`, `POST /api/history`, `GET /api/deployments/ledger` | `rollback.yml`, `deployment-history.yml` |
-| Runs | `GET /api/runs`, `GET /api/runs/{id}` | all of the above |
-| Diagnostics | `GET /api/diag/github`, `POST /api/list-processes` | `list-processes.yml` |
+| Rollback | `POST /api/rollback`, `POST /api/history` | `rollback.yml`, `deployment-history.yml` |
+| Activity | ledger, `GET /api/runs` | all of the above |
+
+`GET /api/diag/github` still exists for troubleshooting, but no page shows it.
 
 Every dispatch sends the signed-in user's email as `requested_by`, which is
 what the backend's ledger and tracking issue record. Runs themselves show
@@ -39,7 +46,8 @@ databricks-app/
   auth.py                X-Forwarded-Email identity (+ optional ALLOWED_USERS)
   services/github_app.py GitHub App JWT -> ~1h installation token, cached
   services/github.py     dispatch workflows, read runs and ledger CSVs
-  routers/               /health, /api/me, /api/diag, /api/build ... /api/runs
+  routers/               /health, /api/me, /api/diag, /api/build ... /api/runs,
+                         catalog.py: /api/processes, /api/reviews
   tests/                 pytest, GitHub faked (no network)
   frontend/              Vite + React + TypeScript + Tailwind
 .github/workflows/
@@ -66,13 +74,15 @@ databricks-app/
    - Variable: `DATABRICKS_HOST` (workspace URL only, e.g.
      `https://dbc-xxxx.cloud.databricks.com`).
 4. Run **Provision Databricks Secrets**, then **Deploy Databricks App**
-   (Actions tab). Open the printed URL → **Diagnostics**: "Connected" means
-   the app can reach GitHub.
-5. In Databricks, give other users `CAN_USE` on the app (Compute → Apps →
+   (Actions tab). Open the printed URL; `/api/diag/github` on it says
+   whether the app can reach GitHub.
+5. In qco-boomi-cicd, run **List Boomi Processes** once (or click
+   **Refresh list** in the app) so the process dropdown has data.
+6. In Databricks, give other users `CAN_USE` on the app (Compute → Apps →
    qco-boomi-ui → Permissions).
 
 **Free Edition caveats (unverified):** outbound internet from apps may be
-restricted. If Diagnostics shows a connection error to `api.github.com`,
+restricted. If `/api/diag/github` shows a connection error to `api.github.com`,
 that's the blocker, not a code bug. Free Edition also limits app count and
 stops idle apps; the first request after idling is slow.
 

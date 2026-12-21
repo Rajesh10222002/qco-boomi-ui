@@ -6,6 +6,7 @@ export type Workflow =
   | 'rollback.yml'
   | 'deployment-history.yml'
   | 'list-processes.yml'
+  | 'review.yml'
 
 export interface Run {
   id: number
@@ -13,8 +14,8 @@ export interface Run {
   workflow: Workflow
   name: string
   title: string
-  status: 'queued' | 'in_progress' | 'waiting' | 'requested' | 'pending' | 'completed' | string
-  conclusion: 'success' | 'failure' | 'cancelled' | 'skipped' | 'action_required' | null | string
+  status: string // queued | in_progress | waiting | requested | pending | completed
+  conclusion: string | null // success | failure | cancelled | skipped | null
   actor: string
   created_at: string
   updated_at: string
@@ -71,11 +72,68 @@ export interface Me {
   allowed: boolean
 }
 
-export interface GitHubDiag {
-  repo: string
-  ref: string
-  credentials: 'github-app' | 'pat' | 'none'
-  ok: boolean
-  error: string | null
-  repo_info: { full_name: string; private: boolean; default_branch: string; workflows: string[] } | null
+export interface CatalogEntry {
+  name: string
+  componentId: string
+  latestPackageId: string
+}
+
+export interface Catalog {
+  components: CatalogEntry[]
+  generated_at: string | null
+}
+
+export type ChecklistStatus = 'PASS' | 'FAIL' | 'REVIEW'
+
+export interface ChecklistItem {
+  subject: string
+  section: string
+  item: string
+  status: ChecklistStatus
+  evidence: string
+}
+
+export interface Checklist {
+  title?: string
+  counts?: { passed: number; failed: number; review: number; total: number }
+  results?: ChecklistItem[]
+  how?: Record<string, { type: string; how: string }>
+  error?: string
+}
+
+export interface DiffChange {
+  kind: 'added' | 'removed' | 'changed'
+  path: string
+  detail: string
+  text: string
+}
+
+export interface Diff {
+  available?: boolean
+  mode?: 'structural' | 'raw'
+  from_label?: string
+  to_label?: string
+  changes?: DiffChange[]
+  reason?: string
+  error?: string
+}
+
+export type Compare = 'dev-vs-pd' | 'latest-vs-dev'
+
+export interface Review {
+  process_name: string
+  component_id: string
+  compare: Compare
+  requested_by: string
+  run_url: string
+  generated_at: string
+  dev: { package_id: string; version: string }
+  pd: { package_id: string; description: string }
+  checklist: Checklist
+  diff: Diff
+}
+
+export interface ReviewState {
+  run: Run | null
+  review: Review | null
 }

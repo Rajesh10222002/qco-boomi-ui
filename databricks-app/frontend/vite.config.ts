@@ -8,9 +8,6 @@ const backend = process.env.VITE_API_BASE_URL || 'http://localhost:8000'
 
 export default defineConfig({
   plugins: [react()],
-  define: {
-    __BUILD_SHA__: JSON.stringify((process.env.GITHUB_SHA || '').slice(0, 7) || 'dev'),
-  },
   build: { outDir: 'dist', emptyOutDir: true },
   server: {
     port: 3000,

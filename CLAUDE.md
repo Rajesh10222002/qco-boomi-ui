@@ -45,8 +45,20 @@ Read `README.md` for layout and setup.
 
 - Databricks Free Edition: whether apps can reach `api.github.com`, and
   whether `databricks apps update --json '{"resources": ...}'` binds secret
-  resources there the same way as on a paid workspace. Diagnostics page
+  resources there the same way as on a paid workspace. `/api/diag/github`
   answers the first.
+- The artifact download path (`services/github.py` `artifact_json`: 302 to
+  blob storage, fetched without the auth header) and the backend's
+  `review.yml` / `process-catalog` artifacts have only been tested with
+  fakes, not real GitHub.
+
+## UI rules (from the owner)
+
+- Quanta branding. Process is always a dropdown from the catalog (free
+  text only when the catalog is empty).
+- No technical or test detail in the UI: no build sha, no diagnostics
+  page, no extension/`EXT_SYNC` options, no test-run output. Plain
+  language for run states ("Waiting for approval", not `waiting`).
 - The `return_run_details` dispatch option (GitHub returns the run id
   directly). If GitHub answers 204 instead, `services/github.py` falls
   back to searching recent runs.

@@ -1,5 +1,6 @@
 """The only things this app does with GitHub: dispatch the backend repo's
-workflows and read back their runs and the deployment ledger.
+workflows and read back their runs, the deployment ledger, and the JSON
+artifacts some workflows upload (process catalog, review results).
 
 Boomi is never called from here — the backend workflows do that.
 """
@@ -8,7 +9,9 @@ from __future__ import annotations
 
 import csv
 import io
+import json
 import time
+import zipfile
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable
 
@@ -24,7 +27,10 @@ WORKFLOWS = {
     "rollback.yml": "Rollback",
     "deployment-history.yml": "Deployment History",
     "list-processes.yml": "List Boomi Processes",
+    "review.yml": "Review Process",
 }
+
+_MAX_ARTIFACT_BYTES = 20 * 1024 * 1024
 
 _TIMEOUT = 20.0
 
@@ -160,3 +166,37 @@ class GitHub:
             "default_branch": repo.get("default_branch"),
             "workflows": sorted(w.get("path", "").rsplit("/", 1)[-1] for w in wfs),
         }
+
+    # ------------------------------------------------------------------ artifacts
+    def latest_artifact(self, name: str) -> dict[str, Any] | None:
+        """Newest unexpired artifact with this name across the repo."""
+        arts = self._request("GET", f"{self._repo}/actions/artifacts",
+                             params={"name": name, "per_page": 10}).json().get("artifacts", [])
+        arts = [a for a in arts if not a.get("expired")]
+        arts.sort(key=lambda a: a.get("created_at") or "", reverse=True)
+        return arts[0] if arts else None
+
+    def run_artifact(self, run_id: int, name: str) -> dict[str, Any] | None:
+        arts = self._request("GET", f"{self._repo}/actions/runs/{run_id}/artifacts",
+                             params={"name": name}).json().get("artifacts", [])
+        arts = [a for a in arts if not a.get("expired")]
+        return arts[0] if arts else None
+
+    def artifact_json(self, artifact: dict[str, Any], filename: str) -> Any:
+        """Download an artifact zip and parse one JSON file from it.
+
+        GitHub answers the download with a redirect to its blob storage; that
+        hop is fetched separately so the GitHub token is never sent there."""
+        r = self._request("GET", f"{self._repo}/actions/artifacts/{artifact['id']}/zip",
+                          follow_redirects=False)
+        if r.status_code in (301, 302, 303, 307, 308):
+            r = self.http.get(r.headers["location"], timeout=60.0)
+            if r.status_code >= 400:
+                raise GitHubError(r.status_code, f"Downloading artifact '{artifact.get('name')}' failed (HTTP {r.status_code}).")
+        if len(r.content) > _MAX_ARTIFACT_BYTES:
+            raise GitHubError(502, f"Artifact '{artifact.get('name')}' is unexpectedly large.")
+        with zipfile.ZipFile(io.BytesIO(r.content)) as z:
+            member = next((n for n in z.namelist() if n.rsplit("/", 1)[-1] == filename), None)
+            if member is None:
+                raise GitHubError(502, f"Artifact '{artifact.get('name')}' has no {filename}.")
+            return json.loads(z.read(member).decode("utf-8"))
