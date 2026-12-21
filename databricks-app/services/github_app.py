@@ -21,7 +21,7 @@ from datetime import datetime
 import httpx
 import jwt
 
-from config import Settings
+from config import Settings, describe_key
 
 API = "https://api.github.com"
 _JWT_LIFETIME = 9 * 60          # GitHub allows 10 minutes; leave room for clock skew
@@ -78,7 +78,10 @@ def _app_jwt(s: Settings) -> str:
             algorithm="RS256",
         )
     except Exception as exc:  # malformed PEM etc. — don't echo the key
-        raise GitHubAuthError(f"Could not sign the GitHub App JWT ({type(exc).__name__}). Check GH_APP_PRIVATE_KEY.") from None
+        raise GitHubAuthError(
+            f"Could not sign the GitHub App JWT ({type(exc).__name__}). "
+            f"GH_APP_PRIVATE_KEY looks like: {describe_key(s.gh_app_private_key)}."
+        ) from None
 
 
 _cache = _AppTokenCache()

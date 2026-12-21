@@ -21,6 +21,7 @@ feature that needs it reports itself as not configured.
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass
 
 
@@ -52,12 +53,36 @@ def _env(name: str, default: str = "") -> str:
     return (os.environ.get(name) or default).strip()
 
 
+_PEM = re.compile(r"-----BEGIN ([A-Z ]+)-----(.*?)-----END \1-----", re.S)
+
+
+def normalize_pem(raw: str) -> str:
+    """Rebuild a PEM whose line breaks were mangled on the way here: literal
+    "\\n", Windows CRLF, or newlines turned into spaces by a copy/paste or a
+    secret store. Anything that isn't a PEM block is returned stripped, and
+    the JWT signing step reports it."""
+    key = (raw or "").replace("\\r", "").replace("\\n", "\n").replace("\r", "").strip().strip('"').strip()
+    m = _PEM.search(key)
+    if not m:
+        return key
+    label, body = m.group(1), re.sub(r"\s+", "", m.group(2))
+    lines = [body[i:i + 64] for i in range(0, len(body), 64)]
+    return "\n".join([f"-----BEGIN {label}-----", *lines, f"-----END {label}-----"]) + "\n"
+
+
+def describe_key(key: str) -> str:
+    """What the key looks like, without revealing any of it — for errors."""
+    if not key:
+        return "empty"
+    m = _PEM.search(key)
+    if not m:
+        return (f"{len(key)} characters, no '-----BEGIN ... PRIVATE KEY-----' block "
+                "(paste the whole .pem file, not the Client ID, Client secret or key fingerprint)")
+    return f"PEM block '{m.group(1)}', {len(key)} characters"
+
+
 def _private_key() -> str:
-    key = os.environ.get("GH_APP_PRIVATE_KEY") or ""
-    # A PEM pasted into a single-line secret often arrives with literal "\n".
-    if "\\n" in key and "\n" not in key:
-        key = key.replace("\\n", "\n")
-    return key.strip()
+    return normalize_pem(os.environ.get("GH_APP_PRIVATE_KEY") or "")
 
 
 def get_settings() -> Settings:

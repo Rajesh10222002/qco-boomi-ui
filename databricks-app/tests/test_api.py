@@ -184,3 +184,48 @@ def test_app_jwt_flow_with_real_key(env, monkeypatch):
     assert github_app.get_token(s, http) == "ghs_x"
     assert github_app.get_token(s, http) == "ghs_x"  # cached
     assert seen == ["/repos/o/r/installation", "/app/installations/99/access_tokens"]
+
+
+def _rsa_pem(fmt):
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import rsa
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    return key, key.private_bytes(serialization.Encoding.PEM, fmt, serialization.NoEncryption()).decode()
+
+
+@pytest.mark.parametrize("mangle", [
+    lambda p: p,                                   # as downloaded
+    lambda p: p.replace("\n", "\r\n"),             # Windows line endings
+    lambda p: p.replace("\n", "\\n"),              # literal \n (single-line secret)
+    lambda p: p.replace("\n", " "),                # newlines turned into spaces
+    lambda p: "  " + p.replace("\n", "") + "  ",   # no line breaks at all
+    lambda p: '"' + p + '"',                       # pasted with quotes
+])
+@pytest.mark.parametrize("fmt", ["pkcs1", "pkcs8"])
+def test_mangled_private_keys_still_sign(monkeypatch, mangle, fmt):
+    """GitHub downloads PKCS#1 ('BEGIN RSA PRIVATE KEY'); both forms must work."""
+    from cryptography.hazmat.primitives import serialization
+    import jwt as pyjwt
+    from services import github_app
+
+    f = serialization.PrivateFormat.TraditionalOpenSSL if fmt == "pkcs1" else serialization.PrivateFormat.PKCS8
+    key, pem = _rsa_pem(f)
+    monkeypatch.setenv("GH_APP_CLIENT_ID", "Iv23test")
+    monkeypatch.setenv("GH_APP_PRIVATE_KEY", mangle(pem))
+    token = github_app._app_jwt(get_settings())
+    assert pyjwt.decode(token, key.public_key(), algorithms=["RS256"])["iss"] == "Iv23test"
+
+
+@pytest.mark.parametrize("value, hint", [
+    ("SHA256:abc123fingerprint=", "no '-----BEGIN"),
+    ("Iv23liABCDEF", "no '-----BEGIN"),
+    ("-----BEGIN RSA PRIVATE KEY-----\nnot-base64!!\n-----END RSA PRIVATE KEY-----", "PEM block 'RSA PRIVATE KEY'"),
+])
+def test_bad_private_key_error_says_what_was_received(monkeypatch, value, hint):
+    from services import github_app
+    monkeypatch.setenv("GH_APP_CLIENT_ID", "Iv23test")
+    monkeypatch.setenv("GH_APP_PRIVATE_KEY", value)
+    with pytest.raises(github_app.GitHubAuthError) as e:
+        github_app._app_jwt(get_settings())
+    assert hint in str(e.value)
+    assert "abc123" not in str(e.value) and "not-base64" not in str(e.value)  # never echo key material
