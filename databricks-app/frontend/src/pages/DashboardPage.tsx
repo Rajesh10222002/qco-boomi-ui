@@ -5,7 +5,7 @@ import { useData } from '../lib/data'
 import { WORKFLOW_LABEL, runProcess, timeAgo } from '../lib/state'
 
 export default function DashboardPage() {
-  const { rows, runs, ledger, loading, me } = useData()
+  const { rows, runs, ledger, loading } = useData()
   const ready = rows.filter((r) => r.status === 'ready' || r.status === 'dev-only')
   const waiting = (runs ?? []).filter((r) => r.status === 'waiting')
   const since = Date.now() - 30 * 86400_000
@@ -15,19 +15,19 @@ export default function DashboardPage() {
 
   return (
     <>
-      <PageHeader eyebrow="Overview" title={`Welcome${me?.name ? `, ${me.name}` : ''}`}
+      <PageHeader eyebrow="Overview" title="Dashboard"
         subtitle="Where every Boomi process stands in Dev and PD, what's ready to go, and what's waiting on an approver."
         actions={<>
           <Link to="/build" className="btn"><Icon name="hammer" className="h-4 w-4" /> Build to Dev</Link>
           <Link to="/promote" className="btn-outline"><Icon name="zap" className="h-4 w-4" /> Promote to PD</Link>
         </>} />
 
-      <div className="mb-8 grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+      <div className="mb-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
         <Stat label="Processes" value={loading ? '…' : rows.length} icon="layers" />
         <Stat label="Live in PD" value={loading ? '…' : rows.filter((r) => r.prod).length} icon="shield" />
         <Stat label="Ready to promote" value={loading ? '…' : ready.length} icon="zap" tone="bolt" />
         <Stat label="Awaiting approval" value={runs ? waiting.length : '…'} icon="clock" tone={waiting.length ? 'infrared' : 'carbon'} />
-        <Stat label="Deployments · 30 days" value={ledger ? recentDeploys : '…'} icon="package" />
+        <Stat label="Deploys (30 days)" value={ledger ? recentDeploys : '…'} icon="package" />
       </div>
 
       {waiting.length > 0 && (

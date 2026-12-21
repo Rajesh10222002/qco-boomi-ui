@@ -17,7 +17,7 @@ export default {
         heading: ['"Alternate Gothic Extra Condensed ATF"', '"Arial Narrow"', 'Arial', 'sans-serif'],
         sans: ['"Proxima Nova"', '"Helvetica Neue"', 'Arial', 'sans-serif'],
       },
-      letterSpacing: { brand: '0.1em', label: '0.2em' },
+      letterSpacing: { brand: '0.04em', label: '0.15em' },
     },
   },
   plugins: [],

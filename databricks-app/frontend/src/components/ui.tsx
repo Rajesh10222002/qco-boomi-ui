@@ -32,7 +32,7 @@ export function PageHeader({ eyebrow, title, subtitle, actions }: {
     <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
       <div>
         {eyebrow && <div className="eyebrow mb-1">{eyebrow}</div>}
-        <h1 className="text-5xl leading-none text-carbon">{title}</h1>
+        <h1 className="break-words text-4xl leading-none text-carbon">{title}</h1>
         {subtitle && <p className="mt-3 max-w-3xl text-base text-carbon-2">{subtitle}</p>}
       </div>
       {actions && <div className="flex flex-wrap gap-3">{actions}</div>}
@@ -48,7 +48,7 @@ export function Card({ title, icon, actions, children, className = '' }: {
       {(title || actions) && (
         <div className="mb-4 flex items-center justify-between gap-3">
           {title && (
-            <h2 className="flex items-center gap-2 text-2xl text-carbon">
+            <h2 className="flex items-center gap-2 whitespace-nowrap text-xl text-carbon">
               {icon && <Icon name={icon} className="h-5 w-5 text-infrared" />}
               {title}
             </h2>
@@ -97,12 +97,12 @@ export function Stat({ label, value, icon, tone = 'carbon', hint }: {
   const ring = { carbon: 'bg-carbon-8 text-carbon', infrared: 'bg-infrared text-white', bolt: 'bg-bolt text-white' }[tone]
   return (
     <div className="card flex items-center gap-4 p-5">
-      <div className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-lg ${ring}`}>
-        <Icon name={icon} className="h-6 w-6" />
+      <div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-lg ${ring}`}>
+        <Icon name={icon} className="h-5 w-5" />
       </div>
       <div className="min-w-0">
         <div className="font-heading text-4xl leading-none text-carbon">{value}</div>
-        <div className="mt-1 text-xs font-bold uppercase tracking-brand text-carbon-3">{label}</div>
+        <div className="mt-1.5 whitespace-nowrap text-sm font-bold text-carbon-2">{label}</div>
         {hint && <div className="text-xs text-carbon-4">{hint}</div>}
       </div>
     </div>
