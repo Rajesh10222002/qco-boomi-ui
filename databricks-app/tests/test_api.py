@@ -53,6 +53,8 @@ def env(monkeypatch):
     monkeypatch.setenv("GITHUB_OWNER", "o")
     monkeypatch.setenv("GITHUB_REPO", "r")
     monkeypatch.delenv("LOCAL_DEV_USER", raising=False)
+    # GitHub Actions runners set GITHUB_REF (refs/heads/main), which config reads too.
+    monkeypatch.delenv("GITHUB_REF", raising=False)
 
 
 def make_client(fake: FakeGitHub) -> TestClient:
