@@ -9,7 +9,7 @@ name: Deploy Databricks App
 # CLI authenticates with a Databricks token stored as a repo secret.
 #
 # Needs (repo Settings -> Secrets and variables -> Actions):
-#   variable DATABRICKS_HOST   e.g. https://<workspace>.cloud.databricks.com
+#   DATABRICKS_HOST (variable or secret) e.g. https://<workspace>.cloud.databricks.com
 #   secret   DATABRICKS_TOKEN  Databricks personal access token
 # and provision-secrets.yml run once first (the resources below refer to it).
 
@@ -32,7 +32,7 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     env:
-      DATABRICKS_HOST: ${{ vars.DATABRICKS_HOST }}
+      DATABRICKS_HOST: ${{ vars.DATABRICKS_HOST || secrets.DATABRICKS_HOST }}
       DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
       APP_NAME: qco-boomi-ui
       SECRET_SCOPE: qco-boomi-ui
@@ -42,7 +42,7 @@ jobs:
       - name: Validate configuration
         run: |
           if [ -z "${DATABRICKS_HOST}" ] || [ -z "${DATABRICKS_TOKEN}" ]; then
-            echo "::error::Set repo variable DATABRICKS_HOST and repo secret DATABRICKS_TOKEN." >&2
+            echo "::error::Set DATABRICKS_HOST (repo variable or secret) and repo secret DATABRICKS_TOKEN." >&2
             exit 1
           fi
 
