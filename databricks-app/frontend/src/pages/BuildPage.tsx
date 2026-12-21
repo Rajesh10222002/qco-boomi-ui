@@ -6,6 +6,7 @@ import { ProcessSelect } from '../components/ProcessSelect'
 import { Alert, Card, EnvCard, PageHeader, RunTracker, useDispatch } from '../components/ui'
 import { useData } from '../lib/data'
 import { nextVersion } from '../lib/state'
+import type { LedgerRow } from '../types'
 
 const VERSION = /^[A-Za-z0-9._-]{1,40}$/
 const TEXT = /^[^"`$\\\r\n]*$/
@@ -19,7 +20,9 @@ export default function BuildPage() {
   const d = useDispatch()
 
   const row = rows.find((r) => r.name === process)
-  const suggested = process ? nextVersion(ledger ?? [], process) : ''
+  // Include what's live in Dev, which may have been deployed by hand in Boomi (not in the ledger).
+  const seen = [...(ledger ?? []), ...(row?.dev ? [row.dev as unknown as LedgerRow] : [])]
+  const suggested = process ? nextVersion(seen, process) : ''
   useEffect(() => { setVersion(suggested) }, [suggested])
 
   const versionOk = VERSION.test(version.trim())

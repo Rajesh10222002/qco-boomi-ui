@@ -177,6 +177,7 @@ export function EnvCard({ env, d, highlight }: { env: 'dev' | 'prod'; d?: Deploy
             Package <span className="mono" title={d.package_id}>{short(d.package_id)}</span> · {timeAgo(d.deployed_at)}
           </div>
           {d.deployed_by && <div className="text-xs text-carbon-3">by {d.deployed_by}</div>}
+          {d.source === 'boomi' && <div className="mt-1 text-xs font-bold text-bolt-dark">Deployed directly in Boomi</div>}
         </>
       ) : (
         <div className="mt-1 font-heading text-3xl leading-none text-carbon-5">NOT DEPLOYED</div>

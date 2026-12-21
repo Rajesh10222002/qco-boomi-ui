@@ -36,6 +36,22 @@ export function buildRows(catalog: CatalogEntry[], current: Deployment[]): Proce
     if (d.environment === 'prod') r.prod = d
     rows.set(key(d.process_name), r)
   }
+  // Boomi is the truth for what's live: a deploy done by hand in Boomi never
+  // reaches the ledger, so use Boomi's record when it is newer than the ledger's.
+  for (const r of rows.values()) {
+    for (const env of ['dev', 'prod'] as const) {
+      const live = r.catalog?.live?.[env]
+      if (!live?.packageId) continue
+      const rec = r[env]
+      if (rec && rec.package_id === live.packageId) continue
+      if (rec && new Date(rec.deployed_at).getTime() >= new Date(live.deployedDate).getTime()) continue
+      r[env] = {
+        process_name: r.name, component_id: r.catalog!.componentId, environment: env,
+        package_id: live.packageId, version: live.packageVersion ? `v${live.packageVersion.replace(/^v/i, '')}` : '',
+        deployed_at: live.deployedDate, deployed_by: live.deployedBy, run_url: '', source: 'boomi',
+      }
+    }
+  }
   for (const r of rows.values()) r.status = statusOf(r.dev, r.prod)
   return [...rows.values()].sort((a, b) => a.name.localeCompare(b.name))
 }

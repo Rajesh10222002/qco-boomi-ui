@@ -43,6 +43,8 @@ export interface Deployment {
   deployed_at: string
   deployed_by: string
   run_url: string
+  /** 'boomi' when this came from Boomi itself (e.g. a deploy done by hand in Boomi), not the CI/CD record. */
+  source?: 'ledger' | 'boomi'
 }
 
 export interface LedgerRow {
@@ -76,6 +78,15 @@ export interface CatalogEntry {
   name: string
   componentId: string
   latestPackageId: string
+  /** What Boomi says is active in each environment, as of the catalog's generated_at. */
+  live?: Partial<Record<'dev' | 'prod', LiveDeployment | null>>
+}
+
+export interface LiveDeployment {
+  packageId: string
+  packageVersion: string
+  deployedDate: string
+  deployedBy: string
 }
 
 export interface Catalog {
