@@ -1,0 +1,127 @@
+name: Deploy Databricks App
+
+# Builds the SPA, imports ./databricks-app into the workspace, creates the
+# `qco-boomi-ui` app on first run, binds its secret resources, and deploys.
+#
+# Same flow as qco-incorta-ui's deploy-databricks-app.yml, except auth: Quanta
+# uses GitHub OIDC federation to a Databricks service principal, which needs
+# account-console access that Databricks Free Edition doesn't give. Here the
+# CLI authenticates with a Databricks token stored as a repo secret.
+#
+# Needs (repo Settings -> Secrets and variables -> Actions):
+#   variable DATABRICKS_HOST   e.g. https://<workspace>.cloud.databricks.com
+#   secret   DATABRICKS_TOKEN  Databricks personal access token
+# and provision-secrets.yml run once first (the resources below refer to it).
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'databricks-app/**'
+      - '.github/workflows/deploy-databricks-app.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-databricks-app
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      DATABRICKS_HOST: ${{ vars.DATABRICKS_HOST }}
+      DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
+      APP_NAME: qco-boomi-ui
+      SECRET_SCOPE: qco-boomi-ui
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate configuration
+        run: |
+          if [ -z "${DATABRICKS_HOST}" ] || [ -z "${DATABRICKS_TOKEN}" ]; then
+            echo "::error::Set repo variable DATABRICKS_HOST and repo secret DATABRICKS_TOKEN." >&2
+            exit 1
+          fi
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Build frontend
+        working-directory: databricks-app/frontend
+        run: |
+          npm ci
+          npm run build
+          rm -rf node_modules   # only dist/ is needed at runtime
+
+      - uses: databricks/setup-cli@main
+
+      - name: Confirm auth and choose workspace path
+        run: |
+          set -euo pipefail
+          me=$(databricks current-user me --output json | jq -r '.userName')
+          echo "Deploying as: $me"
+          echo "SOURCE_PATH=/Workspace/Users/${me}/${APP_NAME}" >> "$GITHUB_ENV"
+
+      - name: Check the secret scope exists
+        run: |
+          set -euo pipefail
+          if ! databricks secrets list-scopes --output json | jq -e --arg s "$SECRET_SCOPE" 'any(.[]; .name == $s)' >/dev/null; then
+            echo "::error::Secret scope '$SECRET_SCOPE' not found. Run the 'Provision Databricks Secrets' workflow first." >&2
+            exit 1
+          fi
+
+      - name: Import app source to workspace
+        run: |
+          rm -rf databricks-app/tests databricks-app/frontend/src
+          databricks workspace import-dir ./databricks-app "${SOURCE_PATH}" --overwrite
+
+      - name: Create app (idempotent)
+        run: |
+          set -euo pipefail
+          if databricks apps list --output json \
+               | jq -e --arg n "$APP_NAME" '(if type == "array" then . else (.apps // []) end) | any(.name == $n)' >/dev/null; then
+            echo "App '$APP_NAME' already exists."
+          else
+            echo "Creating app '$APP_NAME' (first run takes a few minutes while compute starts)..."
+            if ! OUT=$(databricks apps create --json "{\"name\":\"${APP_NAME}\",\"description\":\"Boomi CI/CD - triggers qco-boomi-cicd workflows\"}" 2>&1); then
+              echo "$OUT" | grep -qi "already exists" || { echo "$OUT" >&2; exit 1; }
+            fi
+          fi
+
+      - name: Bind secret resources
+        # app.yaml's valueFrom names resolve to these. Bound before deploy so
+        # the very first deployment already has its env vars.
+        run: |
+          set -euo pipefail
+          databricks apps update "$APP_NAME" --json "{
+            \"resources\": [
+              {\"name\": \"gh-app-client-id\",   \"description\": \"GitHub App client ID\",
+               \"secret\": {\"scope\": \"$SECRET_SCOPE\", \"key\": \"gh_app_client_id\",   \"permission\": \"READ\"}},
+              {\"name\": \"gh-app-private-key\", \"description\": \"GitHub App private key (PEM)\",
+               \"secret\": {\"scope\": \"$SECRET_SCOPE\", \"key\": \"gh_app_private_key\", \"permission\": \"READ\"}},
+              {\"name\": \"allowed-users\",      \"description\": \"Comma-separated emails allowed to use the app\",
+               \"secret\": {\"scope\": \"$SECRET_SCOPE\", \"key\": \"allowed_users\",      \"permission\": \"READ\"}}
+            ]
+          }" > /dev/null
+
+      - name: Deploy app
+        run: databricks apps deploy "$APP_NAME" --source-code-path "$SOURCE_PATH"
+
+      - name: Print app URL
+        run: |
+          url=$(databricks apps get "$APP_NAME" --output json | jq -r '.url // empty')
+          {
+            echo "## qco-boomi-ui deployed"
+            echo ""
+            if [ -n "$url" ]; then
+              echo "- App: $url"
+              echo "- Check GitHub access: $url/diagnostics"
+            else
+              echo "Run \`databricks apps get $APP_NAME\` to find the URL."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "App URL: ${url:-unknown}"

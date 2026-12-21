@@ -1,0 +1,32 @@
+command:
+  - "uvicorn"
+  - "main:app"
+  - "--host"
+  - "0.0.0.0"
+  - "--port"
+  - "8000"
+
+# GitHub workflow-dispatch credentials: a GitHub App installed on
+# qco-boomi-cicd. The backend mints ~1 hour installation tokens at request
+# time (services/github_app.py), so there is no long-lived token in the app.
+#
+# The `valueFrom` names refer to app resources bound to the Databricks secret
+# scope `qco-boomi-ui`. The scope is filled by
+# .github/workflows/provision-secrets.yml, and the bindings are attached by
+# .github/workflows/deploy-databricks-app.yml (`databricks apps update`).
+# Resources are not auto-provisioned from this file.
+#
+# Never add GH_TOKEN or LOCAL_DEV_USER here; they are for local development only.
+env:
+  - name: GH_APP_CLIENT_ID
+    valueFrom: gh-app-client-id
+  - name: GH_APP_PRIVATE_KEY
+    valueFrom: gh-app-private-key
+  - name: ALLOWED_USERS
+    valueFrom: allowed-users
+  - name: GITHUB_OWNER
+    value: "Rajesh10222002"
+  - name: GITHUB_REPO
+    value: "qco-boomi-cicd"
+  - name: GITHUB_REF
+    value: "main"

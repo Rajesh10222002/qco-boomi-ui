@@ -1,0 +1,182 @@
+"""API tests with GitHub faked out — no network, no credentials."""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+import deps  # noqa: E402
+from config import get_settings  # noqa: E402
+from main import app  # noqa: E402
+from services.github import GitHub  # noqa: E402
+
+USER = {"X-Forwarded-Email": "Rajesh@Example.com"}
+RUN = {"id": 42, "run_number": 7, "path": ".github/workflows/ci.yml", "name": "Build & Deploy to Dev",
+       "display_title": "Build", "status": "queued", "conclusion": None, "actor": {"login": "app[bot]"},
+       "created_at": "2026-12-21T10:00:00Z", "updated_at": "2026-12-21T10:00:00Z",
+       "html_url": "https://github.com/o/r/actions/runs/42"}
+CURRENT = "process_name,component_id,environment,package_id,version,deployed_at,deployed_by,run_url\nB,c,prod,p2,v2,t,u,x\nA,c,dev,p1,v1,t,u,x\n"
+
+
+class FakeGitHub:
+    """Records requests; answers like api.github.com."""
+
+    def __init__(self, dispatch_status=200):
+        self.calls = []
+        self.dispatch_status = dispatch_status
+
+    def handler(self, request: httpx.Request) -> httpx.Response:
+        self.calls.append(request)
+        p = request.url.path
+        if p.endswith("/dispatches"):
+            if self.dispatch_status == 204:
+                return httpx.Response(204)
+            return httpx.Response(200, json={"workflow_run_id": 42, "html_url": RUN["html_url"]})
+        if p.endswith("/runs"):
+            return httpx.Response(200, json={"workflow_runs": [RUN]})
+        if p.endswith("/contents/deployments/current.csv"):
+            return httpx.Response(200, text=CURRENT)
+        if p.endswith("/contents/deployments/ledger.csv"):
+            return httpx.Response(404, json={"message": "Not Found"})
+        return httpx.Response(404, json={"message": "Not Found"})
+
+
+@pytest.fixture
+def env(monkeypatch):
+    monkeypatch.setenv("ALLOWED_USERS", "rajesh@example.com, other@example.com")
+    monkeypatch.setenv("GITHUB_OWNER", "o")
+    monkeypatch.setenv("GITHUB_REPO", "r")
+    monkeypatch.delenv("LOCAL_DEV_USER", raising=False)
+
+
+def make_client(fake: FakeGitHub) -> TestClient:
+    http = httpx.Client(transport=httpx.MockTransport(fake.handler))
+    app.dependency_overrides[deps.get_github] = lambda: GitHub(
+        get_settings(), http=http, token_fn=lambda s, h: "t0ken", sleep=lambda _: None)
+    return TestClient(app)
+
+
+@pytest.fixture(autouse=True)
+def _reset():
+    yield
+    app.dependency_overrides.clear()
+
+
+def dispatch_body(fake):
+    import json
+    req = next(c for c in fake.calls if c.url.path.endswith("/dispatches"))
+    return req.url.path, json.loads(req.content)
+
+
+def test_health_needs_no_auth():
+    assert TestClient(app).get("/health").json() == {"status": "ok"}
+
+
+def test_no_sso_header_is_401(env):
+    assert make_client(FakeGitHub()).get("/api/runs").status_code == 401
+
+
+def test_user_not_allowed_is_403(env):
+    r = make_client(FakeGitHub()).get("/api/runs", headers={"X-Forwarded-Email": "stranger@example.com"})
+    assert r.status_code == 403
+
+
+def test_empty_allowlist_fails_closed(env, monkeypatch):
+    monkeypatch.setenv("ALLOWED_USERS", "")
+    assert make_client(FakeGitHub()).get("/api/runs", headers=USER).status_code == 403
+
+
+def test_build_dispatches_ci_with_sso_user_as_requested_by(env):
+    fake = FakeGitHub()
+    r = make_client(fake).post("/api/build", headers=USER, json={
+        "process_name": " Salesforce Account to Database Prospect ", "version": "v1.0",
+        "requested_by": "someone-else"})
+    assert r.status_code == 200, r.text
+    assert r.json()["run_id"] == 42
+    path, body = dispatch_body(fake)
+    assert path == "/repos/o/r/actions/workflows/ci.yml/dispatches"
+    assert body["ref"] == "main"
+    assert body["inputs"] == {"process_name": "Salesforce Account to Database Prospect", "version": "v1.0",
+                              "component_id": "", "comment": "", "requested_by": "rajesh@example.com"}
+    assert fake.calls[0].headers["Authorization"] == "Bearer t0ken"
+
+
+def test_dispatch_without_run_details_finds_run(env):
+    fake = FakeGitHub(dispatch_status=204)
+    r = make_client(fake).post("/api/promote", headers=USER, json={"process_name": "A"})
+    assert r.status_code == 200, r.text
+    assert r.json()["run_id"] == 42
+    assert dispatch_body(fake)[1]["inputs"] == {"process_name": "A", "extensions_mode": "dry-run",
+                                                "requested_by": "rajesh@example.com"}
+
+
+@pytest.mark.parametrize("name", ['a"; rm -rf /', "x`id`", "$(whoami)", "a\nb", ""])
+def test_shell_breaking_process_names_rejected(env, name):
+    fake = FakeGitHub()
+    assert make_client(fake).post("/api/promote", headers=USER, json={"process_name": name}).status_code == 422
+    assert not fake.calls
+
+
+def test_rollback_validates_package_id_and_env(env):
+    c = make_client(FakeGitHub())
+    ok = {"environment": "prod", "process_name": "A", "package_id": "3077F051-9936-498A-BCF1-E9D0309DFD2F"}
+    assert c.post("/api/rollback", headers=USER, json=ok).status_code == 200
+    assert c.post("/api/rollback", headers=USER, json={**ok, "package_id": "nope"}).status_code == 422
+    assert c.post("/api/rollback", headers=USER, json={**ok, "environment": "qa"}).status_code == 422
+
+
+def test_current_deployments_sorted_and_missing_ledger_is_empty(env):
+    c = make_client(FakeGitHub())
+    rows = c.get("/api/deployments/current", headers=USER).json()["rows"]
+    assert [r["process_name"] for r in rows] == ["A", "B"]
+    assert c.get("/api/deployments/ledger", headers=USER).json() == {"rows": []}
+
+
+def test_runs_rejects_unknown_workflow(env):
+    assert make_client(FakeGitHub()).get("/api/runs?workflow=evil.yml", headers=USER).status_code == 400
+
+
+def test_missing_credentials_is_503(env, monkeypatch):
+    for k in ("GH_APP_CLIENT_ID", "GH_APP_PRIVATE_KEY", "GH_TOKEN"):
+        monkeypatch.delenv(k, raising=False)
+    http = httpx.Client(transport=httpx.MockTransport(FakeGitHub().handler))
+    app.dependency_overrides[deps.get_github] = lambda: GitHub(get_settings(), http=http)
+    r = TestClient(app).get("/api/runs", headers=USER)
+    assert r.status_code == 503
+    assert "No GitHub credentials" in r.json()["detail"]
+
+
+def test_app_jwt_flow_with_real_key(env, monkeypatch):
+    """Mint a token through the GitHub App flow against a fake GitHub."""
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import rsa
+    import jwt as pyjwt
+    from services import github_app
+
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    pem = key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+                            serialization.NoEncryption()).decode()
+    monkeypatch.setenv("GH_APP_CLIENT_ID", "Iv23test")
+    monkeypatch.setenv("GH_APP_PRIVATE_KEY", pem.replace("\n", "\\n"))  # single-line secret form
+    seen = []
+
+    def handler(req: httpx.Request):
+        seen.append(req.url.path)
+        claims = pyjwt.decode(req.headers["Authorization"].split()[1], key.public_key(), algorithms=["RS256"])
+        assert claims["iss"] == "Iv23test"
+        if req.url.path == "/repos/o/r/installation":
+            return httpx.Response(200, json={"id": 99})
+        return httpx.Response(201, json={"token": "ghs_x", "expires_at": "2099-01-01T00:00:00Z"})
+
+    github_app._cache = github_app._AppTokenCache()
+    http = httpx.Client(transport=httpx.MockTransport(handler))
+    s = get_settings()
+    assert github_app.get_token(s, http) == "ghs_x"
+    assert github_app.get_token(s, http) == "ghs_x"  # cached
+    assert seen == ["/repos/o/r/installation", "/app/installations/99/access_tokens"]
