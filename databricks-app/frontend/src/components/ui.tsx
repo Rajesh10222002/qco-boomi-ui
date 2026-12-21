@@ -196,18 +196,28 @@ export function RunTracker({ result, what }: { result: DispatchResult; what: str
   useEffect(() => {
     if (!result.run_id) return
     let stop = false
+    let misses = 0
     const tick = () =>
       api.run(result.run_id!)
         .then((r) => {
           if (stop) return
           setRun(r)
           setError(null)
+          misses = 0
           if (isActive(r)) setTimeout(tick, 5000)
           else reload()
         })
-        .catch((e: Error) => !stop && setError(e.message))
-    tick()
-    return () => { stop = true }
+        .catch((e: Error) => {
+          if (stop) return
+          // A just-started run can 404 for a few seconds, and a single read can
+          // fail transiently: keep trying for about two minutes before showing it.
+          misses++
+          if (misses > 24) setError(e.message)
+          else setTimeout(tick, 5000)
+        })
+    // Give GitHub a moment to make the new run readable.
+    const first = setTimeout(tick, 3000)
+    return () => { stop = true; clearTimeout(first) }
   }, [result.run_id, reload])
 
   const done = run && !isActive(run)
