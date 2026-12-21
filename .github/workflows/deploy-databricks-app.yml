@@ -102,9 +102,7 @@ jobs:
               {\"name\": \"gh-app-client-id\",   \"description\": \"GitHub App client ID\",
                \"secret\": {\"scope\": \"$SECRET_SCOPE\", \"key\": \"gh_app_client_id\",   \"permission\": \"READ\"}},
               {\"name\": \"gh-app-private-key\", \"description\": \"GitHub App private key (PEM)\",
-               \"secret\": {\"scope\": \"$SECRET_SCOPE\", \"key\": \"gh_app_private_key\", \"permission\": \"READ\"}},
-              {\"name\": \"allowed-users\",      \"description\": \"Comma-separated emails allowed to use the app\",
-               \"secret\": {\"scope\": \"$SECRET_SCOPE\", \"key\": \"allowed_users\",      \"permission\": \"READ\"}}
+               \"secret\": {\"scope\": \"$SECRET_SCOPE\", \"key\": \"gh_app_private_key\", \"permission\": \"READ\"}}
             ]
           }" > /dev/null
 

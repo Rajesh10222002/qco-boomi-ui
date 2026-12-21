@@ -87,9 +87,13 @@ def test_user_not_allowed_is_403(env):
     assert r.status_code == 403
 
 
-def test_empty_allowlist_fails_closed(env, monkeypatch):
-    monkeypatch.setenv("ALLOWED_USERS", "")
-    assert make_client(FakeGitHub()).get("/api/runs", headers=USER).status_code == 403
+def test_no_allowlist_lets_any_sso_user_in_but_not_anonymous(env, monkeypatch):
+    monkeypatch.delenv("ALLOWED_USERS", raising=False)
+    c = make_client(FakeGitHub())
+    r = c.get("/api/runs", headers={"X-Forwarded-Email": "anyone@example.com"})
+    assert r.status_code == 200
+    assert c.get("/api/me", headers={"X-Forwarded-Email": "anyone@example.com"}).json()["allowed"] is True
+    assert c.get("/api/runs").status_code == 401
 
 
 def test_build_dispatches_ci_with_sso_user_as_requested_by(env):

@@ -16,14 +16,15 @@ command:
 # .github/workflows/deploy-databricks-app.yml (`databricks apps update`).
 # Resources are not auto-provisioned from this file.
 #
+# Access control is the app's Databricks permissions (CAN_USE). To also
+# restrict by email, add:  - name: ALLOWED_USERS / value: "a@x.com,b@y.com"
+#
 # Never add GH_TOKEN or LOCAL_DEV_USER here; they are for local development only.
 env:
   - name: GH_APP_CLIENT_ID
     valueFrom: gh-app-client-id
   - name: GH_APP_PRIVATE_KEY
     valueFrom: gh-app-private-key
-  - name: ALLOWED_USERS
-    valueFrom: allowed-users
   - name: GITHUB_OWNER
     value: "Rajesh10222002"
   - name: GITHUB_REPO

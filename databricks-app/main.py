@@ -2,7 +2,7 @@
 
     main.py               FastAPI app, error mapping, serves the built SPA
     config.py             settings from env vars
-    auth.py               Databricks SSO identity + ALLOWED_USERS gate
+    auth.py               Databricks SSO identity (+ optional ALLOWED_USERS)
     deps.py               shared dependencies
     services/github_app.py  GitHub App installation tokens
     services/github.py      dispatch workflows, read runs + ledger CSVs

@@ -22,7 +22,7 @@ def health():
 @router.get("/api/me")
 def me(user: User = Depends(current_user)):
     allowed = get_settings().allowed_users
-    return {"email": user.email, "name": user.name, "allowed": bool(allowed) and user.email in allowed}
+    return {"email": user.email, "name": user.name, "allowed": not allowed or user.email in allowed}
 
 
 @router.get("/api/diag/github")

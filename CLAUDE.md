@@ -19,13 +19,15 @@ Read `README.md` for layout and setup.
   changes, change both repos together.
 - `requested_by` is always the SSO user from `auth.current_user`, never a
   request-body field.
-- Inputs are validated server-side (`routers/actions.py`): the backend
-  interpolates inputs straight into shell steps, so reject `"` `` ` `` `$`
-  `\` and newlines. Keep that until the backend passes inputs via `env:`.
+- Inputs are validated server-side (`routers/actions.py`): reject `"`
+  `` ` `` `$` `\` and newlines. The backend now passes inputs to shell steps
+  via `env:` (qco-boomi-cicd 90d0634), so this is defence in depth; keep it.
+- Access control is the Databricks app permission (CAN_USE). `ALLOWED_USERS`
+  is optional and off by default (owner's choice); don't make it required.
 
 ## Secrets
 
-- GitHub App client id / private key and the allowed-users list live in the
+- GitHub App client id / private key live in the
   Databricks secret scope `qco-boomi-ui`, written by provision-secrets.yml
   from this repo's Actions secrets. Never commit them, never ask for them in
   plaintext, never log them.

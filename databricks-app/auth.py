@@ -1,9 +1,12 @@
 """Who is calling, and are they allowed to.
 
-Databricks Apps puts the app behind workspace SSO and forwards the signed-in
-user in X-Forwarded-* headers. On top of that (the app's own CAN_USE
-permission), only emails listed in ALLOWED_USERS may use the API. The check
-fails closed: an empty ALLOWED_USERS locks everyone out.
+Databricks Apps puts the app behind workspace SSO: only users with CAN_USE on
+the app reach it, and the signed-in user arrives in X-Forwarded-* headers.
+That Databricks permission is the access control. A request without the SSO
+header is rejected (except LOCAL_DEV_USER in local development).
+
+ALLOWED_USERS is an optional extra filter: when set, only those emails pass;
+when empty, every signed-in Databricks user with CAN_USE does.
 
 The email resolved here is what the backend workflows receive as
 `requested_by` — it is never taken from the request body.
@@ -41,8 +44,6 @@ def current_user(request: Request) -> User:
 
 def require_user(user: User = Depends(current_user)) -> User:
     allowed = get_settings().allowed_users
-    if not allowed:
-        raise HTTPException(status_code=403, detail="ALLOWED_USERS is not configured, so access is closed.")
-    if user.email not in allowed:
+    if allowed and user.email not in allowed:
         raise HTTPException(status_code=403, detail=f"{user.email} is not on this app's allowed-users list.")
     return user

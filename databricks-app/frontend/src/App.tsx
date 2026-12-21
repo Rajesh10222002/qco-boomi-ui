@@ -55,7 +55,7 @@ export default function App() {
             <div className="card">
               <h1 className="text-xl font-semibold text-navy">Access required</h1>
               <p className="mt-2 text-sm text-slate-600">
-                {me.data.email} isn't on this app's allowed-users list. Ask the app owner to add you.
+                {me.data.email} isn't on this app's ALLOWED_USERS list. Ask the app owner to add you.
               </p>
             </div>
           ) : (

@@ -25,8 +25,9 @@ what the backend's ledger and tracking issue record. Runs themselves show
 the GitHub App (`<app-name>[bot]`) as the actor. Approvals are not rebuilt
 here: reviewers approve in GitHub (**Review deployments** on the run page).
 
-Access is the app's Databricks `CAN_USE` permission plus an
-`ALLOWED_USERS` list (fails closed: empty list = nobody).
+Access is the app's Databricks permissions: only workspace users with
+`CAN_USE` on the app can open it. (Optionally, an `ALLOWED_USERS` env var in
+`app.yaml` narrows that further to specific emails.)
 
 ## Layout
 
@@ -35,7 +36,7 @@ databricks-app/
   app.yaml               Databricks Apps runtime config (env + secret resources)
   main.py                FastAPI app, error mapping, serves frontend/dist
   config.py              settings from env vars
-  auth.py                X-Forwarded-Email identity + ALLOWED_USERS gate
+  auth.py                X-Forwarded-Email identity (+ optional ALLOWED_USERS)
   services/github_app.py GitHub App JWT -> ~1h installation token, cached
   services/github.py     dispatch workflows, read runs and ledger CSVs
   routers/               /health, /api/me, /api/diag, /api/build ... /api/runs
@@ -43,7 +44,7 @@ databricks-app/
   frontend/              Vite + React + TypeScript + Tailwind
 .github/workflows/
   deploy-databricks-app.yml  build SPA, import, create/update the app, deploy
-  provision-secrets.yml      write GitHub App creds + allowed users to a secret scope
+  provision-secrets.yml      write the GitHub App creds to a secret scope
   test.yml                   pytest + frontend build on every push / PR
 ```
 
@@ -62,14 +63,13 @@ databricks-app/
 3. **This repo's settings** (Secrets and variables → Actions):
    - Secrets: `DATABRICKS_TOKEN`, `GH_APP_CLIENT_ID`, `GH_APP_PRIVATE_KEY`
      (paste the whole `.pem` file contents).
-   - Variables: `DATABRICKS_HOST` (workspace URL), `ALLOWED_USERS`
-     (comma-separated emails, as Databricks shows them).
+   - Variable: `DATABRICKS_HOST` (workspace URL only, e.g.
+     `https://dbc-xxxx.cloud.databricks.com`).
 4. Run **Provision Databricks Secrets**, then **Deploy Databricks App**
    (Actions tab). Open the printed URL → **Diagnostics**: "Connected" means
    the app can reach GitHub.
 5. In Databricks, give other users `CAN_USE` on the app (Compute → Apps →
-   qco-boomi-ui → Permissions) and add them to `ALLOWED_USERS` (then rerun
-   step 4's provisioning).
+   qco-boomi-ui → Permissions).
 
 **Free Edition caveats (unverified):** outbound internet from apps may be
 restricted. If Diagnostics shows a connection error to `api.github.com`,
@@ -85,7 +85,6 @@ cd databricks-app
 python -m venv .venv && .venv\Scripts\activate      # macOS/Linux: source .venv/bin/activate
 pip install -r requirements-dev.txt
 set LOCAL_DEV_USER=you@example.com                   # bash: export ...
-set ALLOWED_USERS=you@example.com
 set GH_TOKEN=<fine-grained PAT on qco-boomi-cicd: Actions RW, Contents R>   # optional
 uvicorn main:app --reload --port 8000
 python -m pytest -q tests

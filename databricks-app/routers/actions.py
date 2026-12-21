@@ -1,6 +1,6 @@
 """Start backend workflows and follow their runs.
 
-Every endpoint needs an allowed user. The user's email is sent to the
+Every endpoint needs a signed-in Databricks user. The user's email is sent to the
 backend as `requested_by`; the request body can't override it.
 
 Inputs are validated here before they reach GitHub. The backend workflows

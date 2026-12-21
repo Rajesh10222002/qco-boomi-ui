@@ -10,8 +10,9 @@ feature that needs it reports itself as not configured.
     GH_APP_PRIVATE_KEY           GitHub App private key (Databricks secret)
     GH_TOKEN                     LOCAL DEVELOPMENT ONLY: a fine-grained PAT,
                                  used when the App credentials are not set
-    ALLOWED_USERS                comma-separated emails allowed to use the
-                                 app (Databricks secret). Empty = nobody.
+    ALLOWED_USERS                OPTIONAL comma-separated emails; if set, only
+                                 they may use the app. Empty = anyone the
+                                 Databricks app permissions (CAN_USE) let in.
     LOCAL_DEV_USER               LOCAL DEVELOPMENT ONLY: email to act as when
                                  there is no Databricks SSO header. Never set
                                  it in app.yaml.
