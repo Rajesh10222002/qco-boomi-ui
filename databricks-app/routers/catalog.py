@@ -3,12 +3,14 @@
 Both come from artifacts uploaded by qco-boomi-cicd workflows:
     process-catalog / process_catalog.json   list-processes.yml (daily + on demand)
     review          / review.json            review.yml (checklist + comparison)
+Past reviews' summaries come from deployments/reviews.csv in that repo.
 """
 
 from __future__ import annotations
 
 import threading
 import time
+from datetime import datetime, timezone
 from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -52,6 +54,56 @@ def refresh_processes(user: User = Depends(require_user), gh: GitHub = Depends(g
     return gh.dispatch("list-processes.yml", {"component_type": "process"})
 
 
+# Opening the app refreshes the list by itself when it's older than this...
+AUTO_REFRESH_AFTER = 3600.0
+# ...but never starts another list-processes run within this long of the last one,
+# however many people open the app at once.
+AUTO_REFRESH_COOLDOWN = 600.0
+_ACTIVE = {"queued", "in_progress", "waiting", "requested", "pending"}
+_auto_lock = threading.Lock()
+_last_auto = {"at": 0.0}
+
+
+def _age_seconds(stamp: Optional[str]) -> Optional[float]:
+    if not stamp:
+        return None
+    try:
+        t = datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if t.tzinfo is None:
+        t = t.replace(tzinfo=timezone.utc)
+    return (datetime.now(timezone.utc) - t).total_seconds()
+
+
+@router.post("/processes/auto-refresh")
+def auto_refresh_processes(user: User = Depends(require_user), gh: GitHub = Depends(get_github)):
+    """Start a refresh only if the list is over an hour old (or in the old format)
+    and no refresh is already running or was started in the last 10 minutes."""
+    cat = processes(fresh=False, user=user, gh=gh)
+    comps = cat.get("components") or []
+    age = _age_seconds(cat.get("generated_at"))
+    old_format = bool(comps) and all("packages" not in c for c in comps)
+    if age is not None and age < AUTO_REFRESH_AFTER and not old_format:
+        return {"started": False, "reason": "fresh"}
+    with _auto_lock:
+        now = time.time()
+        if now - _last_auto["at"] < AUTO_REFRESH_COOLDOWN:
+            return {"started": False, "reason": "recently-started"}
+        for run in gh.list_runs("list-processes.yml", per_page=5):
+            started = _age_seconds(run.get("created_at"))
+            if run.get("status") in _ACTIVE or (started is not None and started < AUTO_REFRESH_COOLDOWN):
+                return {"started": False, "reason": "running"}
+        _last_auto["at"] = now
+    try:
+        result = refresh_processes(user=user, gh=gh)
+    except Exception:
+        with _auto_lock:
+            _last_auto["at"] = 0.0
+        raise
+    return {"started": True, **result}
+
+
 class ReviewRequest(BaseModel):
     process_name: str = Field(pattern=PROCESS_NAME)
     compare: Compare = "dev-vs-pd"
@@ -87,6 +139,16 @@ def _review_for_run(gh: GitHub, run: dict) -> dict:
         if art is not None:
             out["review"] = gh.artifact_json(art, "review.json")
     return out
+
+
+@router.get("/reviews/history")
+def review_history(process_name: str = Query(min_length=1), limit: int = Query(50, ge=1, le=500),
+                   user: User = Depends(require_user), gh: GitHub = Depends(get_github)):
+    """Summaries of past reviews of this process, newest first (deployments/reviews.csv)."""
+    want = process_name.strip().lower()
+    rows = [r for r in gh.read_csv("deployments/reviews.csv") if (r.get("process_name") or "").strip().lower() == want]
+    rows.sort(key=lambda r: r.get("timestamp") or "", reverse=True)
+    return rows[:limit]
 
 
 @router.get("/reviews/latest")

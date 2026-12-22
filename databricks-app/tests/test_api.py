@@ -351,3 +351,73 @@ def test_build_release_notes_allow_line_breaks_but_not_shell_characters(env):
     for bad in ("costs $5", "use `x`", "a\\b"):
         assert make_client(FakeGitHub()).post("/api/build", headers=USER, json={
             "process_name": "Proc A", "version": "v1.2", "comment": bad}).status_code == 422
+
+
+class AutoGitHub(FakeGitHub):
+    """list-processes.yml runs are whatever the test sets; reviews.csv has two processes."""
+
+    def __init__(self, lp_runs=()):
+        super().__init__()
+        self.lp_runs = list(lp_runs)
+
+    def handler(self, request):
+        p = request.url.path
+        if p == "/repos/o/r/actions/workflows/list-processes.yml/runs" and request.method == "GET":
+            self.calls.append(request)
+            return httpx.Response(200, json={"workflow_runs": self.lp_runs})
+        if p.endswith("/contents/deployments/reviews.csv"):
+            self.calls.append(request)
+            return httpx.Response(200, text=(
+                "timestamp,process_name,compare,status,checklist_passed,checklist_total,run_url\n"
+                "2026-12-20T10:00:00+00:00,Proc A,dev-vs-pd,ok,9,12,u1\n"
+                "2026-12-21T10:00:00+00:00,Other,dev-vs-pd,ok,1,12,u2\n"
+                "2026-12-22T10:00:00+00:00,proc a,custom,ok,10,12,u3\n"))
+        return super().handler(request)
+
+
+def _set_catalog(generated_at, components=None):
+    import time
+    from routers import catalog
+    catalog._catalog_cache.update(at=time.time(), value={
+        "components": components if components is not None else [{"name": "A", "packages": []}],
+        "generated_at": generated_at})
+    catalog._last_auto["at"] = 0.0
+
+
+def _ago(seconds):
+    from datetime import datetime, timedelta, timezone
+    return (datetime.now(timezone.utc) - timedelta(seconds=seconds)).isoformat(timespec="seconds")
+
+
+def test_auto_refresh_skips_a_fresh_list(env):
+    _set_catalog(_ago(600))
+    fake = AutoGitHub()
+    assert make_client(fake).post("/api/processes/auto-refresh", headers=USER).json() == {"started": False, "reason": "fresh"}
+    assert not any(c.url.path.endswith("/dispatches") for c in fake.calls)
+
+
+def test_auto_refresh_starts_once_for_a_stale_list(env):
+    _set_catalog(_ago(2 * 3600))
+    fake = AutoGitHub()
+    c = make_client(fake)
+    r = c.post("/api/processes/auto-refresh", headers=USER).json()
+    assert r["started"] is True and r["run_id"] == 42
+    assert dispatch_body(fake)[0].endswith("/list-processes.yml/dispatches")
+    # A second visitor right after doesn't start another run.
+    _set_catalog(_ago(2 * 3600))
+    from routers import catalog
+    catalog._last_auto["at"] = __import__("time").time()
+    assert c.post("/api/processes/auto-refresh", headers=USER).json()["reason"] == "recently-started"
+
+
+def test_auto_refresh_waits_for_a_running_refresh_and_old_format_counts_as_stale(env):
+    _set_catalog(_ago(60), components=[{"name": "A"}])  # old format: no "packages"
+    running = {**RUN, "path": ".github/workflows/list-processes.yml", "status": "in_progress", "created_at": _ago(3600)}
+    fake = AutoGitHub([running])
+    assert make_client(fake).post("/api/processes/auto-refresh", headers=USER).json() == {"started": False, "reason": "running"}
+    assert not any(c.url.path.endswith("/dispatches") for c in fake.calls)
+
+
+def test_review_history_for_one_process_newest_first(env):
+    rows = make_client(AutoGitHub()).get("/api/reviews/history?process_name=Proc A", headers=USER).json()
+    assert [r["run_url"] for r in rows] == ["u3", "u1"]

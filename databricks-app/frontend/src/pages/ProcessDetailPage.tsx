@@ -1,6 +1,6 @@
 import { Link, useParams } from 'react-router-dom'
 import { Icon } from '../components/Icon'
-import { SubProcessTree, VersionsCard } from '../components/ProcessParts'
+import { ReviewHistory, SubProcessTree, VersionsCard } from '../components/ProcessParts'
 import { ChecklistScore } from '../components/ReviewView'
 import { Alert, Card, DriftChip, Empty, EnvCard, PageHeader, ProcessStatusChip, Spinner } from '../components/ui'
 import { useData } from '../lib/data'
@@ -81,6 +81,10 @@ export default function ProcessDetailPage() {
                     <div className="text-xs text-carbon-3">Checked {timeAgo(rv.review.generated_at)}</div>
                   </div>
                 ) : <Empty icon="shield">Not reviewed yet. <Link className="link" to={`/review${q}`}>Run a review</Link>.</Empty>}
+            </Card>
+
+            <Card title="Review history" icon="clock">
+              <ReviewHistory process={name} />
             </Card>
 
             <Card title="Sub-processes" icon="layers">

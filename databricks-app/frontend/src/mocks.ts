@@ -1,7 +1,7 @@
 // Sample data for `npm run dev:mock` — the UI with no backend at all.
 // Never used by deployed builds.
 import type {
-  Catalog, Compare, Deployment, DispatchResult, LedgerRow, Me, PackageInfo, Review, ReviewState, Run,
+  Catalog, Compare, Deployment, DispatchResult, LedgerRow, ReviewSummary, Me, PackageInfo, Review, ReviewState, Run,
   RunDetail, SideRow, Workflow,
 } from './types'
 
@@ -164,3 +164,13 @@ function sampleRows(): SideRow[] {
   same(40, 41, '</Component>')
   return rows
 }
+
+export const reviewHistory = (process_name: string): ReviewSummary[] => [
+  { timestamp: ago(9), process_name, compare: 'dev-vs-pd', status: 'ok', from_label: 'v1.1 (saved version 7)', to_label: 'v1.2 (saved version 9)',
+    checklist_passed: '9', checklist_failed: '2', checklist_review: '1', checklist_total: '12',
+    changes_added: '1', changes_changed: '3', changes_removed: '1', sub_processes_changed: '2', requested_by: 'rajesh@example.com', run_url: `${repo}/actions/runs/1005` },
+  { timestamp: ago(1500), process_name, compare: 'custom', status: 'ok', from_label: 'v1.0 (saved version 5)', to_label: 'v1.1 (saved version 7)',
+    checklist_passed: '10', checklist_failed: '1', checklist_review: '1', checklist_total: '12',
+    changes_added: '0', changes_changed: '2', changes_removed: '0', sub_processes_changed: '0', requested_by: 'rajesh@example.com', run_url: `${repo}/actions/runs/995` },
+  { timestamp: ago(4000), process_name, compare: 'dev-vs-pd', status: 'blocked', blocked_reason: 'not-in-dev', requested_by: 'rajesh@example.com', run_url: `${repo}/actions/runs/970` },
+]

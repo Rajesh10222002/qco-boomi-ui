@@ -2,7 +2,7 @@ import { NavLink, Navigate, Route, Routes } from 'react-router-dom'
 import { USE_MOCKS } from './api'
 import logo from './assets/quanta-logo.png'
 import { Icon, type IconName } from './components/Icon'
-import { Alert } from './components/ui'
+import { Alert, Spinner } from './components/ui'
 import { DataProvider, useData } from './lib/data'
 import { timeAgo } from './lib/state'
 import ActivityPage from './pages/ActivityPage'
@@ -106,8 +106,19 @@ const STALE_HOURS = 26 // the list refreshes daily; allow some slack
 
 /** Warns when the process list (versions, what's live) may be out of date. */
 function HealthBanner() {
-  const { catalog, loading, refreshCatalog, refreshing } = useData()
+  const { catalog, loading, refreshCatalog, refreshing, autoRefreshed } = useData()
   if (loading || !catalog) return null
+  if (refreshing === 'started' && autoRefreshed) {
+    return (
+      <div className="mb-6 flex flex-wrap items-center gap-3 rounded border border-carbon-7 bg-white px-4 py-3 text-sm text-carbon-2">
+        <Spinner />
+        <span className="flex-1">
+          Updating the process list from Boomi{catalog.generated_at && <> (last updated {timeAgo(catalog.generated_at)})</>}.
+          It reloads by itself in a few minutes; you can keep working.
+        </span>
+      </div>
+    )
+  }
   const comps = catalog.components
   const age = catalog.generated_at ? (Date.now() - new Date(catalog.generated_at).getTime()) / 3_600_000 : Infinity
   const oldFormat = comps.length > 0 && comps.every((c) => c.packages === undefined)

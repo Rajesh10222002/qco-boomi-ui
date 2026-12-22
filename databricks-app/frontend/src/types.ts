@@ -206,3 +206,33 @@ export interface ReviewState {
   run: Run | null
   review: Review | null
 }
+
+/** One row of the backend's deployments/reviews.csv. Counts are '' when that part didn't run. */
+export interface ReviewSummary {
+  timestamp: string
+  process_name: string
+  component_id?: string
+  compare: string
+  status: 'ok' | 'blocked' | string
+  blocked_reason?: string
+  from_package_id?: string
+  from_label?: string
+  to_package_id?: string
+  to_label?: string
+  checklist_passed?: string
+  checklist_failed?: string
+  checklist_review?: string
+  checklist_total?: string
+  changes_added?: string
+  changes_changed?: string
+  changes_removed?: string
+  sub_processes_changed?: string
+  requested_by?: string
+  run_url?: string
+}
+
+export interface AutoRefresh {
+  started: boolean
+  reason?: 'fresh' | 'recently-started' | 'running'
+  run_id?: number | null
+}

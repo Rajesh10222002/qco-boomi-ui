@@ -1,13 +1,13 @@
 // Pieces of the process page: every version (restore / compare) and the
-// sub-processes a process calls.
-import { useState } from 'react'
+// sub-processes a process calls, and its past reviews.
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../api'
 import { useData } from '../lib/data'
 import { ENV_LABEL, fmtDate, packagesOf, short, timeAgo, versionName, type ProcessRow } from '../lib/state'
-import type { LedgerRow, PackageInfo } from '../types'
+import type { LedgerRow, PackageInfo, ReviewSummary } from '../types'
 import { Icon } from './Icon'
-import { Card, ConfirmDialog, DriftChip, Empty, RunTracker, useDispatch } from './ui'
+import { Card, ConfirmDialog, DriftChip, Empty, RunTracker, Spinner, useDispatch } from './ui'
 
 type Env = 'dev' | 'prod'
 
@@ -160,4 +160,67 @@ function EnvBadge({ label, v }: { label: string; v?: string }) {
   return v
     ? <span className="chip bg-carbon-8 text-carbon-1">{label} {v}</span>
     : <span className="chip bg-white text-carbon-4 ring-1 ring-carbon-7">Not in {label}</span>
+}
+
+const COMPARE_LABEL: Record<string, string> = {
+  'dev-vs-pd': 'Dev vs PD', 'latest-vs-dev': 'Latest saved vs Dev', custom: 'Two versions',
+}
+const BLOCKED_LABEL: Record<string, string> = {
+  'not-in-dev': 'Not in Dev yet', 'not-found': 'Process not found', ambiguous: 'Name used by more than one process',
+  'lookup-failed': "Boomi couldn't be reached", 'no-version': 'No version chosen',
+}
+
+/** Every past review of this process, kept in the backend repo (deployments/reviews.csv). */
+export function ReviewHistory({ process }: { process: string }) {
+  const [rows, setRows] = useState<ReviewSummary[] | null>(null)
+  const [err, setErr] = useState<string | null>(null)
+  const [limit, setLimit] = useState(5)
+  useEffect(() => {
+    setRows(null)
+    api.reviewHistory(process).then(setRows, (e: Error) => setErr(e.message))
+  }, [process])
+  if (err) return <Empty icon="alert">{err}</Empty>
+  if (!rows) return <div className="py-6 text-center"><Spinner /></div>
+  if (rows.length === 0) return <Empty icon="shield">No reviews recorded yet.</Empty>
+  return (
+    <>
+      <ul className="space-y-3">
+        {rows.slice(0, limit).map((r) => {
+          const total = Number(r.checklist_total || 0)
+          const changes = ['changes_added', 'changes_changed', 'changes_removed']
+            .reduce((n, k) => n + Number((r as unknown as Record<string, string>)[k] || 0), 0)
+          const subs = Number(r.sub_processes_changed || 0)
+          return (
+            <li key={`${r.timestamp}-${r.run_url}`} className="rounded border border-carbon-7 px-3 py-2.5">
+              <div className="flex flex-wrap items-center gap-2 text-sm">
+                <b>{COMPARE_LABEL[r.compare] ?? r.compare}</b>
+                {r.status === 'blocked'
+                  ? <span className="chip bg-carbon-8 text-carbon-2">{BLOCKED_LABEL[r.blocked_reason ?? ''] ?? 'Not run'}</span>
+                  : total > 0 && (
+                    <span className={`chip ${Number(r.checklist_failed) ? 'bg-infrared/10 text-infrared' : 'bg-emerald-50 text-emerald-700'}`}>
+                      {r.checklist_passed}/{total} checks passed
+                    </span>
+                  )}
+              </div>
+              {r.status !== 'blocked' && (
+                <div className="mt-1 text-xs text-carbon-2">
+                  {r.from_label && r.to_label && <>{r.from_label} → {r.to_label} · </>}
+                  {r.changes_added !== '' && r.changes_added !== undefined
+                    ? <>{changes} difference{changes === 1 ? '' : 's'}</> : 'no comparison'}
+                  {subs > 0 && <> · {subs} sub-process{subs === 1 ? '' : 'es'} changed</>}
+                </div>
+              )}
+              <div className="mt-1 text-xs text-carbon-3" title={fmtDate(r.timestamp)}>
+                {timeAgo(r.timestamp)}{r.requested_by && <> · {r.requested_by}</>}
+                {r.run_url && <> · <a className="link" href={r.run_url} target="_blank" rel="noreferrer">details</a></>}
+              </div>
+            </li>
+          )
+        })}
+      </ul>
+      {rows.length > limit && (
+        <button type="button" className="btn-ghost mt-2" onClick={() => setLimit(limit + 10)}>Show more ({rows.length - limit} left)</button>
+      )}
+    </>
+  )
 }

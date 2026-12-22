@@ -1,6 +1,6 @@
 import * as mocks from './mocks'
 import type {
-  Catalog, Compare, Deployment, DispatchResult, LedgerRow, Me, ReviewState, Run, RunDetail, Workflow,
+  AutoRefresh, Catalog, Compare, Deployment, DispatchResult, LedgerRow, Me, ReviewState, ReviewSummary, Run, RunDetail, Workflow,
 } from './types'
 
 // `npm run dev:mock` sets this; deployed builds always use the real API.
@@ -47,6 +47,9 @@ export const api = {
     USE_MOCKS ? later(mocks.catalog) : call('GET', `/api/processes${fresh ? '?fresh=true' : ''}`),
   refreshProcesses: (): Promise<DispatchResult> =>
     USE_MOCKS ? later(mocks.dispatched('list-processes.yml')) : call('POST', '/api/processes/refresh'),
+  /** Starts a refresh only if the list is over an hour old and none is running (decided by the server). */
+  autoRefreshProcesses: (): Promise<AutoRefresh> =>
+    USE_MOCKS ? later({ started: false, reason: 'fresh' as const }) : call('POST', '/api/processes/auto-refresh'),
 
   current: (): Promise<Deployment[]> =>
     USE_MOCKS ? later(mocks.current) : call<{ rows: Deployment[] }>('GET', '/api/deployments/current').then((r) => r.rows),
@@ -76,6 +79,9 @@ export const api = {
     USE_MOCKS
       ? later(mocks.reviewState(process_name, compare))
       : call('GET', `/api/reviews/latest?process_name=${encodeURIComponent(process_name)}&compare=${compare}`),
+  reviewHistory: (process_name: string): Promise<ReviewSummary[]> =>
+    USE_MOCKS ? later(mocks.reviewHistory(process_name))
+      : call('GET', `/api/reviews/history?process_name=${encodeURIComponent(process_name)}`),
   review: (runId: number): Promise<ReviewState> =>
     USE_MOCKS ? later(mocks.reviewState('', 'dev-vs-pd')) : call('GET', `/api/reviews/${runId}`),
 

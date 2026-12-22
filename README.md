@@ -18,12 +18,18 @@ artifact (`list-processes.yml`, daily + "Refresh list").
 | Page | Calls | Backend workflow |
 |---|---|---|
 | Dashboard | current, ledger, runs | reads `deployments/*.csv` and recent runs |
-| Processes / process detail | `GET /api/processes`, `POST /api/processes/refresh` | `list-processes.yml` (`process-catalog` artifact: versions, sub-processes, "changed since Dev" drift) |
+| Processes / process detail | `GET /api/processes`, `POST /api/processes/refresh`, `POST /api/processes/auto-refresh`, `GET /api/reviews/history` | `list-processes.yml` (`process-catalog` artifact: versions, sub-processes, "changed since Dev" drift) |
 | Build to Dev | `POST /api/build` (with release notes) | `ci.yml` |
 | Review & Compare | `POST /api/reviews` (`dev-vs-pd`, `saved-vs-dev`, or `custom` with `from_package_id`/`to_package_id`), `GET /api/reviews/latest`, `GET /api/reviews/{run_id}` | `review.yml` (`review` artifact: checklist, structural diff, side-by-side code) |
 | Promote to PD | `POST /api/promote` | `cd.yml` (waits for the `production` reviewer in GitHub) |
 | Restore | `POST /api/rollback`, `POST /api/history` | `rollback.yml`, `deployment-history.yml` (any catalog version) |
 | Activity | ledger, `GET /api/runs` | all of the above |
+
+Opening the app refreshes the process list by itself when it's over an hour old
+(`/api/processes/auto-refresh`: the server starts `list-processes.yml` only if no
+refresh is running or was started in the last 10 minutes, however many people
+open the app). **Refresh list** is still there for right after a change in Boomi.
+Each process page lists its past reviews from the backend's `deployments/reviews.csv`.
 
 `GET /api/diag/github` still exists for troubleshooting, but no page shows it.
 
