@@ -53,6 +53,7 @@ databricks-app/
 .github/workflows/
   deploy-databricks-app.yml  build SPA, import, create/update the app, deploy
   provision-secrets.yml      write the GitHub App creds to a secret scope
+  start-databricks-app.yml   start the app if stopped (weekdays 08:00 IST + on demand; also "stop")
   test.yml                   pytest + frontend build on every push / PR
 ```
 

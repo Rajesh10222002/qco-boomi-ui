@@ -304,6 +304,17 @@ def test_start_review_dispatches_with_sso_user(env):
     assert body["inputs"] == {"process_name": "Proc A", "compare": "latest-vs-dev", "requested_by": "rajesh@example.com"}
 
 
+def test_start_review_passes_component_id(env):
+    fake = FakeGitHub()
+    r = make_client(fake).post("/api/reviews", headers=USER,
+                               json={"process_name": "Proc A", "component_id": "0ab8f3bf-55bf-4cea-9042-79c057ced756"})
+    assert r.status_code == 200, r.text
+    assert dispatch_body(fake)[1]["inputs"]["component_id"] == "0ab8f3bf-55bf-4cea-9042-79c057ced756"
+    bad = make_client(FakeGitHub()).post("/api/reviews", headers=USER,
+                                         json={"process_name": "Proc A", "component_id": "x; rm -rf /"})
+    assert bad.status_code == 422
+
+
 def test_latest_review_matches_title_and_returns_artifact(env):
     c = make_client(ArtifactGitHub())
     r = c.get("/api/reviews/latest?process_name=proc a&compare=dev-vs-pd", headers=USER).json()

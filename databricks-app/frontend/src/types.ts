@@ -132,6 +132,10 @@ export interface Diff {
 export type Compare = 'dev-vs-pd' | 'latest-vs-dev'
 
 export interface Review {
+  /** 'blocked' = nothing to review (e.g. not in Dev yet); `message` says why. Missing on older reviews. */
+  status?: 'ok' | 'blocked'
+  blocked_reason?: 'not-in-dev' | 'not-found' | 'ambiguous' | 'lookup-failed' | ''
+  message?: string
   process_name: string
   component_id: string
   compare: Compare

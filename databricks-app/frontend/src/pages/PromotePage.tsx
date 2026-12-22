@@ -14,9 +14,9 @@ export default function PromotePage() {
   const { rows } = useData()
   const [process, setProcess] = useState(params.get('process') ?? '')
   const d = useDispatch()
-  const rv = useReview(process, 'dev-vs-pd')
-
   const row = rows.find((r) => r.name === process)
+  const rv = useReview(process, 'dev-vs-pd', row?.catalog?.componentId)
+  const reviewBlocked = rv.review?.status === 'blocked'
   const same = !!row?.dev && row.dev.package_id === row.prod?.package_id
   const failed = rv.review?.checklist.counts?.failed ?? 0
   const q = `?process=${encodeURIComponent(process)}`
@@ -41,7 +41,17 @@ export default function PromotePage() {
           <div className="grid gap-6 xl:grid-cols-2">
             <Card title="Before you promote" icon="shield"
               actions={<Link className="btn-ghost" to={`/review${q}`}>Full review <Icon name="arrow" className="h-4 w-4" /></Link>}>
-              {rv.loading ? <div className="py-6 text-center"><Spinner /></div>
+              {!row?.dev ? (
+                <Empty icon="shield">The checklist and comparison become available once this process is in Dev.</Empty>
+              ) : rv.loading ? <div className="py-6 text-center"><Spinner /></div>
+                : rv.review && reviewBlocked ? (
+                  <Empty icon="shield">
+                    {rv.review.message}{' '}
+                    <button type="button" className="link" onClick={rv.start} disabled={!!rv.running}>
+                      {rv.running ? 'Reviewing…' : 'Run it again'}
+                    </button>
+                  </Empty>
+                )
                 : rv.review ? (
                   <div className="space-y-4">
                     <ChecklistScore checklist={rv.review.checklist} />

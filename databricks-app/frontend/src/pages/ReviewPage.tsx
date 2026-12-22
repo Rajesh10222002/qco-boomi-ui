@@ -2,17 +2,22 @@ import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Icon } from '../components/Icon'
 import { ProcessSelect } from '../components/ProcessSelect'
-import { ReviewView } from '../components/ReviewView'
+import { ReviewBlocked, ReviewView } from '../components/ReviewView'
 import { Alert, Card, Empty, PageHeader, Segmented, Spinner } from '../components/ui'
+import { useData } from '../lib/data'
 import { useReview } from '../lib/review'
 import { timeAgo } from '../lib/state'
 import type { Compare } from '../types'
 
 export default function ReviewPage() {
   const [params, setParams] = useSearchParams()
+  const { rows, loading: dataLoading } = useData()
   const [process, setProcess] = useState(params.get('process') ?? '')
   const [compare, setCompare] = useState<Compare>(params.get('compare') === 'latest-vs-dev' ? 'latest-vs-dev' : 'dev-vs-pd')
-  const rv = useReview(process, compare)
+  const row = rows.find((r) => r.name.toLowerCase() === process.toLowerCase())
+  const rv = useReview(process, compare, row?.catalog?.componentId)
+  // Dev vs PD needs something in Dev: say so up front instead of starting a run that can't compare anything.
+  const notInDev = compare === 'dev-vs-pd' && !!process && !dataLoading && !row?.dev
 
   const choose = (p: string, c: Compare) => {
     setProcess(p)
@@ -36,7 +41,7 @@ export default function ReviewPage() {
             ]} />
           </div>
         </div>
-        {process && (
+        {process && !notInDev && (
           <div className="mt-5 flex flex-wrap items-center gap-4 border-t border-carbon-7 pt-5">
             <button className="btn" onClick={rv.start} disabled={!!rv.running}>
               {rv.running ? <><Spinner /> Reviewing…</> : <><Icon name="refresh" className="h-4 w-4" /> {rv.review ? 'Run again' : 'Run review'}</>}
@@ -56,7 +61,11 @@ export default function ReviewPage() {
 
       <Alert>{rv.error}</Alert>
       {!process ? <Card><Empty icon="compare">Choose a process to review.</Empty></Card>
+        : notInDev ? <ReviewBlocked process={process} reason="not-in-dev" onReviewLatest={() => choose(process, 'latest-vs-dev')} />
         : rv.loading ? <div className="py-10 text-center"><Spinner className="h-6 w-6" /></div>
+        : rv.review?.status === 'blocked'
+          ? <ReviewBlocked process={process} reason={rv.review.blocked_reason} message={rv.review.message}
+              onReviewLatest={() => choose(process, 'latest-vs-dev')} />
         : rv.review ? <ReviewView review={rv.review} />
         : !rv.running && <Card><Empty icon="shield">No review yet for this comparison. Click <b>Run review</b>.</Empty></Card>}
     </>

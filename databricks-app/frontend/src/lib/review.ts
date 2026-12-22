@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from '../api'
 import type { Compare, ReviewState, Run } from '../types'
 
-export function useReview(process: string, compare: Compare) {
+export function useReview(process: string, compare: Compare, componentId?: string) {
   const [state, setState] = useState<ReviewState | null>(null)
   const [loading, setLoading] = useState(false)
   const [running, setRunning] = useState<Run | null>(null)
@@ -50,13 +50,13 @@ export function useReview(process: string, compare: Compare) {
   const start = useCallback(async () => {
     setError(null)
     try {
-      const r = await api.startReview({ process_name: process, compare })
+      const r = await api.startReview({ process_name: process, compare, ...(componentId ? { component_id: componentId } : {}) })
       setRunning({ id: r.run_id ?? 0, html_url: r.run_url ?? r.actions_url, status: 'queued', conclusion: null } as Run)
       if (r.run_id) poll(r.run_id)
     } catch (e) {
       setError((e as Error).message)
     }
-  }, [process, compare, poll])
+  }, [process, compare, componentId, poll])
 
   return { state, review: state?.review ?? null, loading, running, error, start }
 }

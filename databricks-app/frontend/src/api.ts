@@ -68,7 +68,7 @@ export const api = {
   history: (b: { environment: 'dev' | 'prod'; process_name: string }): Promise<DispatchResult> =>
     USE_MOCKS ? later(mocks.dispatched('deployment-history.yml')) : call('POST', '/api/history', b),
 
-  startReview: (b: { process_name: string; compare: Compare }): Promise<DispatchResult> =>
+  startReview: (b: { process_name: string; compare: Compare; component_id?: string }): Promise<DispatchResult> =>
     USE_MOCKS ? later(mocks.dispatched('review.yml')) : call('POST', '/api/reviews', b),
   latestReview: (process_name: string, compare: Compare): Promise<ReviewState> =>
     USE_MOCKS

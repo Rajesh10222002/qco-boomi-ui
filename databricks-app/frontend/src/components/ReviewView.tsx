@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
 import type { Checklist, ChecklistItem, ChecklistStatus, Diff, DiffChange, Review } from '../types'
 import { fmtDate } from '../lib/state'
 import { Icon } from './Icon'
@@ -180,7 +181,53 @@ export function DiffPanel({ diff, fromName, toName }: { diff: Diff; fromName: st
   )
 }
 
+/** "Nothing to review yet" panel: shown before a review is started (process
+ *  not in Dev) and when a finished review comes back blocked. */
+export function ReviewBlocked({ process, reason, message, onReviewLatest }: {
+  process: string
+  reason?: Review['blocked_reason']
+  message?: string
+  /** On the Review page: switch the comparison in place rather than navigating. */
+  onReviewLatest?: () => void
+}) {
+  const notInDev = reason === 'not-in-dev'
+  const q = `?process=${encodeURIComponent(process)}`
+  return (
+    <Card>
+      <div className="flex flex-col items-center gap-4 py-8 text-center">
+        <div className="flex h-14 w-14 items-center justify-center rounded-full bg-bolt/15 text-bolt-dark">
+          <Icon name={notInDev ? 'package' : 'info'} className="h-7 w-7" />
+        </div>
+        <div>
+          <h3 className="font-heading text-2xl uppercase tracking-brand text-carbon">
+            {notInDev ? 'Deploy to Dev first' : 'Nothing to review'}
+          </h3>
+          <p className="mx-auto mt-2 max-w-xl text-sm text-carbon-2">
+            {message || (notInDev
+              ? `${process} isn't deployed in Dev yet, so there is nothing to compare with PD.`
+              : 'This process could not be reviewed.')}
+          </p>
+        </div>
+        {notInDev ? (
+          <div className="flex flex-wrap justify-center gap-3">
+            <Link className="btn" to={`/build${q}`}><Icon name="hammer" className="h-4 w-4" /> Build &amp; deploy to Dev</Link>
+            {onReviewLatest
+              ? <button type="button" className="btn-outline" onClick={onReviewLatest}>Review the latest saved version instead</button>
+              : <Link className="btn-outline" to={`/review${q}&compare=latest-vs-dev`}>Review the latest saved version instead</Link>}
+          </div>
+        ) : null}
+        {notInDev && (
+          <p className="text-xs text-carbon-3">Deployed it in Boomi just now? Use <b>Refresh list</b> on the process picker.</p>
+        )}
+      </div>
+    </Card>
+  )
+}
+
 export function ReviewView({ review }: { review: Review }) {
+  if (review.status === 'blocked') {
+    return <ReviewBlocked process={review.process_name} reason={review.blocked_reason} message={review.message} />
+  }
   const names = review.compare === 'dev-vs-pd'
     ? { from: 'PD', to: 'Dev' }
     : { from: 'Dev', to: 'Latest saved' }

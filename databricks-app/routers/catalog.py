@@ -54,15 +54,21 @@ def refresh_processes(user: User = Depends(require_user), gh: GitHub = Depends(g
 class ReviewRequest(BaseModel):
     process_name: str = Field(pattern=PROCESS_NAME)
     compare: Compare = "dev-vs-pd"
+    # From the process catalog; lets review.yml skip the name lookup (names
+    # aren't unique in Boomi). Optional so a typed-in name still works.
+    component_id: Optional[str] = Field(default=None, pattern=r"^[A-Za-z0-9-]{1,64}$")
 
 
 @router.post("/reviews")
 def start_review(req: ReviewRequest, user: User = Depends(require_user), gh: GitHub = Depends(get_github)):
-    return gh.dispatch("review.yml", {
+    inputs = {
         "process_name": req.process_name.strip(),
         "compare": req.compare,
         "requested_by": user.email,
-    })
+    }
+    if req.component_id:
+        inputs["component_id"] = req.component_id
+    return gh.dispatch("review.yml", inputs)
 
 
 def _review_for_run(gh: GitHub, run: dict) -> dict:

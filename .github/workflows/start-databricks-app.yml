@@ -1,0 +1,94 @@
+name: Start Databricks App
+
+# Starts the qco-boomi-ui Databricks App when its compute is stopped (Free
+# Edition stops apps on its own), and leaves it alone when it's already
+# running. Runs every weekday morning, and on demand from the Actions tab.
+# "stop" is also offered on demand, to save Free Edition compute overnight.
+#
+# Uses the same DATABRICKS_HOST / DATABRICKS_TOKEN as deploy-databricks-app.yml.
+
+on:
+  schedule:
+    - cron: "30 2 * * 1-5"   # 08:00 IST (02:30 UTC), Monday to Friday
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "What to do"
+        type: choice
+        default: start
+        options:
+          - start
+          - stop
+
+permissions:
+  contents: read
+
+concurrency:
+  group: databricks-app-power
+  cancel-in-progress: false
+
+jobs:
+  power:
+    runs-on: ubuntu-latest
+    env:
+      DATABRICKS_HOST: ${{ vars.DATABRICKS_HOST || secrets.DATABRICKS_HOST }}
+      DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
+      APP_NAME: qco-boomi-ui
+      ACTION: ${{ inputs.action || 'start' }}
+    steps:
+      - name: Validate configuration
+        run: |
+          if [ -z "${DATABRICKS_HOST}" ] || [ -z "${DATABRICKS_TOKEN}" ]; then
+            echo "::error::Set DATABRICKS_HOST (repo variable or secret) and repo secret DATABRICKS_TOKEN." >&2
+            exit 1
+          fi
+
+      - uses: databricks/setup-cli@main
+
+      - name: Start or stop the app
+        run: |
+          set -uo pipefail
+          state() { databricks apps get "$APP_NAME" --output json | jq -r '.compute_status.state // "UNKNOWN"'; }
+          app_state() { databricks apps get "$APP_NAME" --output json | jq -r '.app_status.state // "UNKNOWN"'; }
+          summary() { echo "$1" >> "$GITHUB_STEP_SUMMARY"; echo "$1"; }
+
+          if ! now=$(state); then
+            echo "::error::Could not read app '$APP_NAME'. Check DATABRICKS_HOST / DATABRICKS_TOKEN (the token may have expired)." >&2
+            exit 1
+          fi
+          echo "Compute is: $now"
+
+          # Wait out a transition that's already happening.
+          for _ in $(seq 1 30); do
+            case "$now" in STARTING|STOPPING|UPDATING|DEPLOYING) sleep 20; now=$(state); echo "  ... $now";; *) break;; esac
+          done
+
+          if [ "$ACTION" = "stop" ]; then
+            if [ "$now" = "STOPPED" ]; then summary "App is already stopped."; exit 0; fi
+            databricks apps stop "$APP_NAME" > /dev/null && summary "App stopped." && exit 0
+            echo "::error::Stopping the app failed." >&2; exit 1
+          fi
+
+          if [ "$now" = "ACTIVE" ] && [ "$(app_state)" = "RUNNING" ]; then
+            summary "App was already running. Nothing to do."
+          else
+            echo "Starting '$APP_NAME' (usually 1-3 minutes)..."
+            if ! out=$(databricks apps start "$APP_NAME" --output json 2>&1); then
+              echo "$out" >&2
+              echo "::error::Databricks would not start the app. On Free Edition this usually means today's compute limit is used up; it resets on its own, then run this again." >&2
+              exit 1
+            fi
+            # Compute is up; if the app process itself isn't, redeploy its last source.
+            if [ "$(app_state)" != "RUNNING" ]; then
+              src=$(databricks apps get "$APP_NAME" --output json | jq -r '.active_deployment.source_code_path // empty')
+              if [ -n "$src" ]; then
+                echo "Compute started but the app isn't running yet; redeploying $src"
+                databricks apps deploy "$APP_NAME" --source-code-path "$src" > /dev/null
+              fi
+            fi
+            summary "App started."
+          fi
+
+          url=$(databricks apps get "$APP_NAME" --output json | jq -r '.url // empty')
+          [ -n "$url" ] && summary "- Open: $url"
+          summary "- Compute: $(state), app: $(app_state)"
