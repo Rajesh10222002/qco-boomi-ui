@@ -86,9 +86,6 @@ export default function PromotePage() {
                 onClick={() => d.submit(() => api.promote({ process_name: process }))}>
                 <Icon name="zap" className="h-4 w-4" /> {d.busy ? 'Starting…' : 'Request promotion to PD'}
               </button>
-              <p className="mt-4 text-sm text-carbon-3">
-                <Link className="link" to={`/extensions${q}`}>Check the PD environment values</Link> this promotion would set.
-              </p>
             </Card>
           </div>
         </>

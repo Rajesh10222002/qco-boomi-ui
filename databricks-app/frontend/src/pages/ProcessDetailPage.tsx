@@ -86,11 +86,6 @@ export default function ProcessDetailPage() {
             <Card title="Sub-processes" icon="layers">
               {row ? <SubProcessTree row={row} /> : <Empty>Not in the process list.</Empty>}
             </Card>
-
-            <Card title="PD environment values" icon="shield">
-              <p className="mb-3 text-sm text-carbon-2">See which connection and property values a promotion would set in PD.</p>
-              <Link className="btn-outline" to={`/extensions${q}`}>Check PD values <Icon name="arrow" className="h-4 w-4" /></Link>
-            </Card>
           </div>
         </div>
       )}

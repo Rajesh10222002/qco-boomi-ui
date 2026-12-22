@@ -37,7 +37,6 @@ class BuildRequest(BaseModel):
 
 class PromoteRequest(BaseModel):
     process_name: str = Field(pattern=PROCESS_NAME)
-    extensions_mode: Literal["dry-run", "apply"] = "dry-run"
 
 
 class RollbackRequest(BaseModel):
@@ -71,7 +70,6 @@ def build(req: BuildRequest, user: User = Depends(require_user), gh: GitHub = De
 def promote(req: PromoteRequest, user: User = Depends(require_user), gh: GitHub = Depends(get_github)):
     return _start(gh, "cd.yml", {
         "process_name": req.process_name.strip(),
-        "extensions_mode": req.extensions_mode,
         "requested_by": user.email,
     })
 

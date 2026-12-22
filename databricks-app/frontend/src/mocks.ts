@@ -1,7 +1,7 @@
 // Sample data for `npm run dev:mock` — the UI with no backend at all.
 // Never used by deployed builds.
 import type {
-  Catalog, Compare, Deployment, DispatchResult, ExtensionPlanState, LedgerRow, Me, PackageInfo, Review, ReviewState, Run,
+  Catalog, Compare, Deployment, DispatchResult, LedgerRow, Me, PackageInfo, Review, ReviewState, Run,
   RunDetail, SideRow, Workflow,
 } from './types'
 
@@ -150,18 +150,3 @@ function sampleRows(): SideRow[] {
   same(40, 41, '</Component>')
   return rows
 }
-
-export const extensionPlanState = (process_name: string): ExtensionPlanState => ({
-  run: runs[1],
-  plan: {
-    enabled: true, process_name: process_name || P1, environment: 'prod', policy: 'stop', stopped: false,
-    to_set: 4, missing_secrets: 1, store_rows: 12, store_rows_for_process: 5,
-    sections: [
-      { type: 'CONNECTION', title: 'Connections', items: [
-        { name: 'Salesforce PD', match: 'connection id', note: '', set: ['url', 'username', 'password'], missing_secret: [], unknown: [] },
-        { name: 'Prospect DB', match: 'connection name', note: '', set: ['connectionUrl'], missing_secret: ['password'], unknown: [] },
-      ] },
-      { type: 'DYNAMIC_PROPERTY', title: 'Dynamic process properties', items: [] },
-    ],
-  },
-})

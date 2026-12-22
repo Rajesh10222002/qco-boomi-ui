@@ -22,7 +22,6 @@ artifact (`list-processes.yml`, daily + "Refresh list").
 | Build to Dev | `POST /api/build` (with release notes) | `ci.yml` |
 | Review & Compare | `POST /api/reviews` (`dev-vs-pd`, `saved-vs-dev`, or `custom` with `from_package_id`/`to_package_id`), `GET /api/reviews/latest`, `GET /api/reviews/{run_id}` | `review.yml` (`review` artifact: checklist, structural diff, side-by-side code) |
 | Promote to PD | `POST /api/promote` | `cd.yml` (waits for the `production` reviewer in GitHub) |
-| PD values | `POST /api/extensions/plan`, `GET /api/extensions/latest`, `GET /api/extensions/{run_id}` | `extensions-plan.yml` (names only, never values) |
 | Restore | `POST /api/rollback`, `POST /api/history` | `rollback.yml`, `deployment-history.yml` (any catalog version) |
 | Activity | ledger, `GET /api/runs` | all of the above |
 
@@ -54,7 +53,7 @@ databricks-app/
 .github/workflows/
   deploy-databricks-app.yml  build SPA, import, create/update the app, deploy
   provision-secrets.yml      write the GitHub App creds to a secret scope
-  start-databricks-app.yml   start the app if stopped (weekdays 08:00 IST + on demand; also "stop")
+  start-databricks-app.yml   weekdays: start 09:45 IST, stop 18:00 IST (+ on demand)
   test.yml                   pytest + frontend build on every push / PR
 ```
 

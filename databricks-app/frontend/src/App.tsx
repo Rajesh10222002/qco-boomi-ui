@@ -8,7 +8,6 @@ import { timeAgo } from './lib/state'
 import ActivityPage from './pages/ActivityPage'
 import BuildPage from './pages/BuildPage'
 import DashboardPage from './pages/DashboardPage'
-import ExtensionsPage from './pages/ExtensionsPage'
 import ProcessDetailPage from './pages/ProcessDetailPage'
 import ProcessesPage from './pages/ProcessesPage'
 import PromotePage from './pages/PromotePage'
@@ -21,7 +20,6 @@ const NAV: { to: string; label: string; icon: IconName; end?: boolean }[] = [
   { to: '/build', label: 'Build to Dev', icon: 'hammer' },
   { to: '/review', label: 'Review & Compare', icon: 'compare' },
   { to: '/promote', label: 'Promote to PD', icon: 'zap' },
-  { to: '/extensions', label: 'PD values', icon: 'shield' },
   { to: '/rollback', label: 'Restore', icon: 'undo' },
   { to: '/activity', label: 'Activity', icon: 'activity' },
 ]
@@ -92,7 +90,6 @@ function Shell() {
                   <Route path="/review" element={<ReviewPage />} />
                   <Route path="/promote" element={<PromotePage />} />
                   <Route path="/rollback" element={<RollbackPage />} />
-                  <Route path="/extensions" element={<ExtensionsPage />} />
                   <Route path="/activity" element={<ActivityPage />} />
                   <Route path="*" element={<Navigate to="/" replace />} />
                 </Routes>

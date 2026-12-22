@@ -28,7 +28,6 @@ WORKFLOWS = {
     "deployment-history.yml": "Deployment History",
     "list-processes.yml": "List Boomi Processes",
     "review.yml": "Review Process",
-    "extensions-plan.yml": "Extensions Plan",
 }
 
 _MAX_ARTIFACT_BYTES = 20 * 1024 * 1024

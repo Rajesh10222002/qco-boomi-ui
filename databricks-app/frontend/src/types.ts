@@ -7,7 +7,6 @@ export type Workflow =
   | 'deployment-history.yml'
   | 'list-processes.yml'
   | 'review.yml'
-  | 'extensions-plan.yml'
 
 export interface Run {
   id: number
@@ -184,33 +183,4 @@ export interface Review {
 export interface ReviewState {
   run: Run | null
   review: Review | null
-}
-
-export interface ExtensionItem {
-  name: string
-  match: string
-  note: string
-  set: string[]
-  missing_secret: string[]
-  unknown: string[]
-}
-
-export interface ExtensionPlan {
-  enabled: boolean
-  error?: boolean
-  message?: string
-  process_name: string
-  environment: string
-  policy?: 'stop' | 'warn'
-  stopped?: boolean
-  to_set?: number
-  missing_secrets?: number
-  store_rows?: number
-  store_rows_for_process?: number
-  sections?: { type: string; title: string; items: ExtensionItem[] }[]
-}
-
-export interface ExtensionPlanState {
-  run: Run | null
-  plan: ExtensionPlan | null
 }

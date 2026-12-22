@@ -118,8 +118,7 @@ def test_dispatch_without_run_details_finds_run(env):
     r = make_client(fake).post("/api/promote", headers=USER, json={"process_name": "A"})
     assert r.status_code == 200, r.text
     assert r.json()["run_id"] == 42
-    assert dispatch_body(fake)[1]["inputs"] == {"process_name": "A", "extensions_mode": "dry-run",
-                                                "requested_by": "rajesh@example.com"}
+    assert dispatch_body(fake)[1]["inputs"] == {"process_name": "A", "requested_by": "rajesh@example.com"}
 
 
 @pytest.mark.parametrize("name", ['a"; rm -rf /', "x`id`", "$(whoami)", "a\nb", ""])
@@ -352,41 +351,3 @@ def test_build_release_notes_allow_line_breaks_but_not_shell_characters(env):
     for bad in ("costs $5", "use `x`", "a\\b"):
         assert make_client(FakeGitHub()).post("/api/build", headers=USER, json={
             "process_name": "Proc A", "version": "v1.2", "comment": bad}).status_code == 422
-
-
-class PlanGitHub(FakeGitHub):
-    PLAN = {"enabled": True, "process_name": "Proc A", "environment": "prod", "to_set": 2, "missing_secrets": 0, "sections": []}
-    PLAN_RUN = {**RUN, "id": 88, "path": ".github/workflows/extensions-plan.yml", "status": "completed",
-                "conclusion": "success", "display_title": "Extensions Plan · Proc A · prod · by rajesh@example.com"}
-
-    def handler(self, request):
-        self.calls.append(request)
-        p = request.url.path
-        if request.url.host == "blob.example.net":
-            return httpx.Response(200, content=_zip("plan.json", self.PLAN))
-        if p == "/repos/o/r/actions/workflows/extensions-plan.yml/runs":
-            return httpx.Response(200, json={"workflow_runs": [self.PLAN_RUN]})
-        if p == "/repos/o/r/actions/runs/88":
-            return httpx.Response(200, json=self.PLAN_RUN)
-        if p == "/repos/o/r/actions/runs/88/jobs":
-            return httpx.Response(200, json={"jobs": []})
-        if p == "/repos/o/r/actions/runs/88/artifacts":
-            return httpx.Response(200, json={"artifacts": [{"id": 10, "name": "extensions-plan", "expired": False}]})
-        if p == "/repos/o/r/actions/artifacts/10/zip":
-            return httpx.Response(302, headers={"location": "https://blob.example.net/plan.zip"})
-        return super().handler(request)
-
-
-def test_extensions_plan_dispatch_and_read(env):
-    fake = FakeGitHub()
-    r = make_client(fake).post("/api/extensions/plan", headers=USER, json={"process_name": "Proc A", "component_id": "c1"})
-    assert r.status_code == 200, r.text
-    path, body = dispatch_body(fake)
-    assert path.endswith("/extensions-plan.yml/dispatches")
-    assert body["inputs"] == {"process_name": "Proc A", "environment": "prod", "requested_by": "rajesh@example.com", "component_id": "c1"}
-
-    c = make_client(PlanGitHub())
-    latest = c.get("/api/extensions/latest?process_name=proc a", headers=USER).json()
-    assert latest["run"]["id"] == 88 and latest["plan"]["to_set"] == 2
-    assert c.get("/api/extensions/latest?process_name=Other", headers=USER).json() == {"run": None, "plan": None}
-    assert c.get("/api/extensions/88", headers=USER).json()["plan"]["enabled"] is True
