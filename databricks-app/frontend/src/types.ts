@@ -88,6 +88,8 @@ export interface CatalogEntry {
   children?: string[]
   /** What Boomi says is active in each environment, as of the catalog's generated_at. */
   live?: Partial<Record<'dev' | 'prod', LiveDeployment | null>>
+  /** Every package Boomi has a deployment record for in each environment (now or earlier, incl. manual deploys). */
+  deployed?: Partial<Record<'dev' | 'prod', string[]>>
 }
 
 export interface PackageInfo {

@@ -11,9 +11,11 @@ import { Card, ConfirmDialog, DriftChip, Empty, RunTracker, Spinner, useDispatch
 
 type Env = 'dev' | 'prod'
 
-/** Was this package ever deployed (successfully) in env, as far as the history or Boomi knows? */
+/** Was this package ever deployed in env? Boomi's own deployment history (which
+ *  includes deploys done by hand in Boomi), what's live now, or this pipeline's records. */
 export function deployedBefore(ledger: LedgerRow[] | null, row: ProcessRow | undefined, env: Env, packageId: string) {
   if (row?.[env]?.package_id === packageId) return true
+  if (row?.catalog?.deployed?.[env]?.includes(packageId)) return true
   return (ledger ?? []).some((r) => r.package_id === packageId && r.environment === env && r.status === 'success')
 }
 
