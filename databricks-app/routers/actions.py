@@ -76,6 +76,12 @@ def promote(req: PromoteRequest, user: User = Depends(require_user), gh: GitHub 
 
 @router.post("/rollback")
 def rollback(req: RollbackRequest, user: User = Depends(require_user), gh: GitHub = Depends(get_github)):
+    # PD only takes back a version that has been live there; a new version goes
+    # through Dev and a promotion (review + approval), not a restore.
+    if req.environment == "prod" and req.allow_undeployed:
+        raise HTTPException(status_code=422, detail=(
+            "Only versions that have been live in PD can be restored there. "
+            "To put a new version in PD, promote it from Dev."))
     return _start(gh, "rollback.yml", {
         "environment": req.environment,
         "process_name": req.process_name.strip(),

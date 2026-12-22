@@ -20,9 +20,13 @@ export default function RollbackPage() {
 
   const row = rows.find((r) => r.name === process)
   const live = env === 'prod' ? row?.prod : row?.dev
-  const versions = packagesOf(row)
+  const all = packagesOf(row)
+  // PD: only versions that have been live there. Anything else reaches PD by
+  // building to Dev and promoting, with its review and approval, never by "restore".
+  const versions = env === 'prod' ? all.filter((p) => deployedBefore(ledger, row, 'prod', p.packageId)) : all
+  const hiddenInPd = all.length - versions.length
   const target = versions.find((p) => p.packageId === pkg)
-  const firstTime = !!target && !deployedBefore(ledger, row, env, target.packageId)
+  const firstTime = env === 'dev' && !!target && !deployedBefore(ledger, row, env, target.packageId)
 
   const choose = (p: string) => { setProcess(p); setPkg('') }
   const chooseEnv = (e: 'dev' | 'prod') => { setEnv(e); setPkg('') }
@@ -33,7 +37,7 @@ export default function RollbackPage() {
   return (
     <>
       <PageHeader eyebrow="Recovery" title="Restore a version"
-        subtitle="Puts any earlier version of a process back into Dev or PD. The same approval as a normal deployment applies." />
+        subtitle="Puts an earlier version of a process back into Dev or PD. PD offers only versions that have been live in PD before. The same approval as a normal deployment applies." />
 
       <div className="grid gap-6 xl:grid-cols-5">
         <div className="space-y-6 xl:col-span-3">
@@ -51,9 +55,19 @@ export default function RollbackPage() {
           </Card>
 
           {process && (
-            <Card title="All versions" icon="clock">
+            <Card title={env === 'prod' ? 'Versions that have been in PD' : 'All versions'} icon="clock">
+              {env === 'prod' && hiddenInPd > 0 && (
+                <p className="mb-4 text-sm text-carbon-3">
+                  {hiddenInPd} other version{hiddenInPd === 1 ? ' has' : 's have'} never been in PD, so {hiddenInPd === 1 ? "it isn't" : "they aren't"} listed.
+                  To get a new version into PD, <Link className="link" to={`/promote?process=${encodeURIComponent(process)}`}>promote it from Dev</Link>.
+                </p>
+              )}
               {versions.length === 0 ? (
-                <Empty icon="package">No versions listed yet. Refresh the process list to load them from Boomi.</Empty>
+                <Empty icon="package">
+                  {all.length === 0 ? 'No versions listed yet. Refresh the process list to load them from Boomi.'
+                    : env === 'prod' ? 'Nothing has been deployed in PD for this process yet, so there is nothing to restore.'
+                    : 'No versions to restore.'}
+                </Empty>
               ) : (
                 <div className="space-y-2">
                   {versions.slice(0, limit).map((p) => {
@@ -115,7 +129,7 @@ export default function RollbackPage() {
             <Alert>{rb.error}</Alert>
             <button className="btn w-full" disabled={!ok || rb.busy}
               onClick={() => rb.submit(() => api.rollback({
-                environment: env, process_name: process, package_id: target!.packageId, allow_undeployed: firstTime,
+                environment: env, process_name: process, package_id: target!.packageId, allow_undeployed: env === 'dev' && firstTime,
               }))}>
               <Icon name="undo" className="h-4 w-4" /> {rb.busy ? 'Starting…' : 'Request restore'}
             </button>

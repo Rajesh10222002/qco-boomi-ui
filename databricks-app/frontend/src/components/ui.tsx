@@ -156,12 +156,16 @@ export function ConfirmDialog({ open, title, children, confirmLabel, busy, onCon
 }
 
 // ---------------------------------------------------------------- statuses
-/** "Changed since Dev": the process was saved in Boomi after Dev's version was built. */
+export const DRIFT_LABEL = 'Edits not in Dev yet'
+export const DRIFT_HELP = 'Someone saved this process in Boomi after the version running in Dev was built, so Dev does not have those edits yet. Build to Dev to include them.'
+
+/** The process was saved in Boomi after Dev's version was built: Dev is behind. */
 export function DriftChip({ drift }: { drift?: { saved: string; dev: string } }) {
   if (!drift) return null
   return (
-    <span className="chip bg-bolt/15 text-bolt-dark" title={`Saved version ${drift.saved} in Boomi; Dev runs saved version ${drift.dev}`}>
-      <Icon name="pencil" className="h-3 w-3" /> Changed since Dev
+    <span className="chip bg-bolt/15 text-bolt-dark"
+      title={`${DRIFT_HELP} (Boomi: saved version ${drift.saved}; Dev: saved version ${drift.dev})`}>
+      <Icon name="pencil" className="h-3 w-3" /> {DRIFT_LABEL}
     </span>
   )
 }

@@ -43,7 +43,7 @@ export function VersionsCard({ row }: { row: ProcessRow }) {
     const { env, p } = ask
     await d.submit(() => api.rollback({
       environment: env, process_name: row.name, package_id: p.packageId,
-      allow_undeployed: !deployedBefore(ledger, row, env, p.packageId),
+      allow_undeployed: env === 'dev' && !deployedBefore(ledger, row, env, p.packageId),
     }))
     setDone(ask)
     setAsk(null)
@@ -63,6 +63,8 @@ export function VersionsCard({ row }: { row: ProcessRow }) {
             const inPd = row.prod?.package_id === p.packageId
             const notes = notesFor(ledger, p)
             const against = row.dev && !inDev ? row.dev.package_id : ''
+            // Only versions that have been live in PD can go back there; others are promoted from Dev.
+            const wasInPd = deployedBefore(ledger, row, 'prod', p.packageId)
             return (
               <li key={p.packageId} className="flex flex-wrap items-start gap-4 py-3">
                 <div className="min-w-0 flex-1">
@@ -82,8 +84,10 @@ export function VersionsCard({ row }: { row: ProcessRow }) {
                   </Link>
                   <button type="button" className="btn-outline px-3 py-1.5 text-xs" disabled={inDev || d.busy}
                     onClick={() => setAsk({ env: 'dev', p })}>Restore in Dev</button>
-                  <button type="button" className="btn-outline px-3 py-1.5 text-xs" disabled={inPd || d.busy}
-                    onClick={() => setAsk({ env: 'prod', p })}>Restore in PD</button>
+                  {wasInPd && (
+                    <button type="button" className="btn-outline px-3 py-1.5 text-xs" disabled={inPd || d.busy}
+                      onClick={() => setAsk({ env: 'prod', p })}>Restore in PD</button>
+                  )}
                 </div>
               </li>
             )

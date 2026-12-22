@@ -421,3 +421,15 @@ def test_auto_refresh_waits_for_a_running_refresh_and_old_format_counts_as_stale
 def test_review_history_for_one_process_newest_first(env):
     rows = make_client(AutoGitHub()).get("/api/reviews/history?process_name=Proc A", headers=USER).json()
     assert [r["run_url"] for r in rows] == ["u3", "u1"]
+
+
+def test_restore_in_pd_only_takes_a_version_that_was_live_there(env):
+    body = {"environment": "prod", "process_name": "A", "package_id": "1b2c3d4e-0000-0000-0000-000000000000"}
+    fake = FakeGitHub()
+    c = make_client(fake)
+    r = c.post("/api/rollback", headers=USER, json={**body, "allow_undeployed": True})
+    assert r.status_code == 422 and "promote it from Dev" in r.text
+    assert not any(x.url.path.endswith("/dispatches") for x in fake.calls)
+    assert c.post("/api/rollback", headers=USER, json=body).status_code == 200
+    # Dev may still take a version it never ran.
+    assert c.post("/api/rollback", headers=USER, json={**body, "environment": "dev", "allow_undeployed": True}).status_code == 200
