@@ -148,6 +148,27 @@ export interface SideBySide {
   collapsed: boolean
 }
 
+export interface SubProcessDiff {
+  component_id: string
+  name: string
+  depth: number
+  parent: string
+  from_version: string | null
+  to_version: string | null
+  status: 'changed' | 'unchanged' | 'added' | 'removed' | 'unknown'
+  reason: string
+  changes: DiffChange[]
+  side_by_side: SideBySide | null
+}
+
+export interface SubProcessDiffs {
+  available: boolean
+  reason?: string
+  changed?: number
+  truncated?: boolean
+  items?: SubProcessDiff[]
+}
+
 export interface Diff {
   available?: boolean
   mode?: 'structural' | 'raw'
@@ -155,6 +176,7 @@ export interface Diff {
   to_label?: string
   changes?: DiffChange[]
   side_by_side?: SideBySide | null
+  sub_processes?: SubProcessDiffs
   reason?: string
   error?: string
 }

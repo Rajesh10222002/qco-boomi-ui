@@ -120,6 +120,20 @@ const review = (process_name: string, compare: Compare): Review => ({
   },
   diff: {
     side_by_side: { rows: sampleRows(), from_lines: 40, to_lines: 41, collapsed: false },
+    sub_processes: {
+      available: true, changed: 2, truncated: false,
+      items: [
+        { component_id: 'sub-1', name: 'SP_Salesforce_Lookup', depth: 1, parent: '', from_version: '3', to_version: '5', status: 'changed', reason: '',
+          changes: [
+            { kind: 'changed', path: "process -> shapes -> shape 'shape3'", detail: "attribute 'userlabel' changed from 'Get account' to 'Get account by id'", text: '' },
+            { kind: 'added', path: "process -> shapes -> shape 'shape8'", detail: "added (shapetype='decision', userlabel='Found?')", text: '' },
+          ],
+          side_by_side: { rows: sampleRows(), from_lines: 40, to_lines: 41, collapsed: true } },
+        { component_id: 'sub-2', name: 'SP_Common_Logging', depth: 2, parent: 'SP_Salesforce_Lookup', from_version: '2', to_version: '2', status: 'unchanged', reason: '', changes: [], side_by_side: null },
+        { component_id: 'sub-3', name: 'SP_Error_Notify', depth: 1, parent: '', from_version: null, to_version: '1', status: 'added', reason: '', changes: [], side_by_side: null },
+        { component_id: 'sub-4', name: 'SP_Legacy_Map', depth: 1, parent: '', from_version: '4', to_version: null, status: 'unknown', reason: "couldn't tell which version this package used", changes: [], side_by_side: null },
+      ],
+    },
     available: true, mode: 'structural', from_label: 'v1.1 (saved version 7)', to_label: 'v1.2 (saved version 9)',
     changes: [
       { kind: 'added', path: "process -> shapes -> shape 'shape12'", detail: "added (shapetype='connectoraction', userlabel='Notify on error')", text: '' },
