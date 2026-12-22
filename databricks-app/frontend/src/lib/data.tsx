@@ -16,6 +16,9 @@ interface Data {
   loading: boolean
   reload: () => void
   reloadRuns: () => void
+  /** Ask Boomi for a fresh process list; the page reloads itself when it's likely ready. */
+  refreshCatalog: () => void
+  refreshing: 'idle' | 'busy' | 'started'
 }
 
 const Ctx = createContext<Data | null>(null)
@@ -28,6 +31,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const [runs, setRuns] = useState<Run[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
+  const [refreshing, setRefreshing] = useState<'idle' | 'busy' | 'started'>('idle')
 
   const fail = (e: Error) => setError(e.message)
 
@@ -55,10 +59,20 @@ export function DataProvider({ children }: { children: ReactNode }) {
     return () => clearInterval(t)
   }, [reload, reloadRuns])
 
+  const refreshCatalog = useCallback(() => {
+    setRefreshing('busy')
+    api.refreshProcesses().then(() => {
+      setRefreshing('started')
+      // The list comes back from Boomi in one to three minutes.
+      for (const s of [90, 150, 240]) setTimeout(() => api.processes().then(setCatalog).catch(() => undefined), s * 1000)
+      setTimeout(() => setRefreshing('idle'), 240_000)
+    }, (e: Error) => { setRefreshing('idle'); setError(e.message) })
+  }, [])
+
   const rows = useMemo(() => buildRows(catalog?.components ?? [], current ?? []), [catalog, current])
 
   return (
-    <Ctx.Provider value={{ me, catalog, current, ledger, runs, rows, error, loading, reload, reloadRuns }}>
+    <Ctx.Provider value={{ me, catalog, current, ledger, runs, rows, error, loading, reload, reloadRuns, refreshCatalog, refreshing }}>
       {children}
     </Ctx.Provider>
   )

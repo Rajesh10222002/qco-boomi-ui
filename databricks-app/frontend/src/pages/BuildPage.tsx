@@ -9,7 +9,7 @@ import { nextVersion } from '../lib/state'
 import type { LedgerRow } from '../types'
 
 const VERSION = /^[A-Za-z0-9._-]{1,40}$/
-const TEXT = /^[^"`$\\\r\n]*$/
+const TEXT = /^[^`$\\\r]*$/
 
 export default function BuildPage() {
   const [params] = useSearchParams()
@@ -48,10 +48,11 @@ export default function BuildPage() {
               : <p className="hint">{row?.dev?.version ? <>Dev is on <b>{row.dev.version}</b>. Suggested next: <b>{suggested}</b>.</> : 'Suggested from previous versions of this process.'}</p>}
           </div>
           <div>
-            <label className="label" htmlFor="cmt">What changed <span className="font-normal text-carbon-3">(optional)</span></label>
-            <textarea id="cmt" rows={3} maxLength={500} className="input" value={comment} onChange={(e) => setComment(e.target.value)}
-              placeholder="e.g. Added error notification on the catch path" />
-            {!commentOk && <p className="mt-1.5 text-xs text-infrared">Quotes, backticks, $ and backslashes aren't allowed.</p>}
+            <label className="label" htmlFor="cmt">Release notes <span className="font-normal text-carbon-3">(optional)</span></label>
+            <textarea id="cmt" rows={4} maxLength={1000} className="input" value={comment} onChange={(e) => setComment(e.target.value)}
+              placeholder={'What changed in this version, e.g.\n- Added error notification on the catch path\n- Upsert instead of insert for prospects'} />
+            {!commentOk ? <p className="mt-1.5 text-xs text-infrared">Backticks, $ and backslashes aren't allowed.</p>
+              : <p className="hint">Shown on the change record, in the history and on this version in Boomi. Carried over when it's promoted to PD.</p>}
           </div>
           <Alert>{d.error}</Alert>
           <div className="flex flex-wrap items-center gap-3">
@@ -67,6 +68,12 @@ export default function BuildPage() {
         </form>
 
         <div className="space-y-4 xl:col-span-2">
+          {row?.drift && (
+            <Alert kind="info">
+              Saved in Boomi since Dev's version was built, so this build includes new changes.{' '}
+              <Link className="link" to={`/review?process=${encodeURIComponent(process)}&compare=latest-vs-dev`}>See them</Link>.
+            </Alert>
+          )}
           {process ? <EnvCard env="dev" d={row?.dev} /> : (
             <Card><p className="text-sm text-carbon-3">Choose a process to see what's in Dev now.</p></Card>
           )}

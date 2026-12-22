@@ -21,7 +21,8 @@ from services.github import GitHub
 
 router = APIRouter(prefix="/api", tags=["catalog"])
 
-Compare = Literal["dev-vs-pd", "latest-vs-dev"]
+Compare = Literal["dev-vs-pd", "latest-vs-dev", "custom"]
+_UUID = r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
 
 _cache_lock = threading.Lock()
 _catalog_cache: dict = {"at": 0.0, "value": None}
@@ -57,6 +58,9 @@ class ReviewRequest(BaseModel):
     # From the process catalog; lets review.yml skip the name lookup (names
     # aren't unique in Boomi). Optional so a typed-in name still works.
     component_id: Optional[str] = Field(default=None, pattern=r"^[A-Za-z0-9-]{1,64}$")
+    # compare == "custom": any two versions. to_package_id blank = latest saved version.
+    from_package_id: Optional[str] = Field(default=None, pattern=_UUID)
+    to_package_id: Optional[str] = Field(default=None, pattern=_UUID)
 
 
 @router.post("/reviews")
@@ -68,6 +72,11 @@ def start_review(req: ReviewRequest, user: User = Depends(require_user), gh: Git
     }
     if req.component_id:
         inputs["component_id"] = req.component_id
+    if req.compare == "custom":
+        if not req.from_package_id:
+            raise HTTPException(status_code=422, detail="Choose the version to compare from.")
+        inputs["from_package_id"] = req.from_package_id.lower()
+        inputs["to_package_id"] = (req.to_package_id or "").lower()
     return gh.dispatch("review.yml", inputs)
 
 

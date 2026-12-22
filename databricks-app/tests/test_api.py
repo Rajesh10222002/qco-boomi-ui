@@ -321,3 +321,72 @@ def test_latest_review_matches_title_and_returns_artifact(env):
     assert r["run"]["id"] == 77 and r["review"]["checklist"]["counts"]["failed"] == 1
     assert c.get("/api/reviews/latest?process_name=Other&compare=dev-vs-pd", headers=USER).json() == {"run": None, "review": None}
     assert c.get("/api/reviews/77", headers=USER).json()["review"]["diff"]["changes"][0]["kind"] == "added"
+
+
+def test_custom_review_passes_both_versions_and_needs_from(env):
+    a, b = "0ab8f3bf-55bf-4cea-9042-79c057ced756", "9A5AA3C8-7538-4FCA-834E-222EBDCF263F"
+    fake = FakeGitHub()
+    r = make_client(fake).post("/api/reviews", headers=USER,
+                               json={"process_name": "Proc A", "compare": "custom", "from_package_id": a, "to_package_id": b})
+    assert r.status_code == 200, r.text
+    inputs = dispatch_body(fake)[1]["inputs"]
+    assert inputs["compare"] == "custom" and inputs["from_package_id"] == a and inputs["to_package_id"] == b.lower()
+    # "to" may be left out (= latest saved version); "from" may not.
+    fake2 = FakeGitHub()
+    assert make_client(fake2).post("/api/reviews", headers=USER,
+                                   json={"process_name": "Proc A", "compare": "custom", "from_package_id": a}).status_code == 200
+    assert dispatch_body(fake2)[1]["inputs"]["to_package_id"] == ""
+    fake3 = FakeGitHub()
+    assert make_client(fake3).post("/api/reviews", headers=USER, json={"process_name": "Proc A", "compare": "custom"}).status_code == 422
+    assert not fake3.calls
+    assert make_client(FakeGitHub()).post("/api/reviews", headers=USER, json={
+        "process_name": "Proc A", "compare": "custom", "from_package_id": "not-a-package"}).status_code == 422
+
+
+def test_build_release_notes_allow_line_breaks_but_not_shell_characters(env):
+    fake = FakeGitHub()
+    r = make_client(fake).post("/api/build", headers=USER, json={
+        "process_name": "Proc A", "version": "v1.2", "comment": 'Line one\n- "Upsert" instead of insert'})
+    assert r.status_code == 200, r.text
+    assert dispatch_body(fake)[1]["inputs"]["comment"] == 'Line one\n- "Upsert" instead of insert'
+    for bad in ("costs $5", "use `x`", "a\\b"):
+        assert make_client(FakeGitHub()).post("/api/build", headers=USER, json={
+            "process_name": "Proc A", "version": "v1.2", "comment": bad}).status_code == 422
+
+
+class PlanGitHub(FakeGitHub):
+    PLAN = {"enabled": True, "process_name": "Proc A", "environment": "prod", "to_set": 2, "missing_secrets": 0, "sections": []}
+    PLAN_RUN = {**RUN, "id": 88, "path": ".github/workflows/extensions-plan.yml", "status": "completed",
+                "conclusion": "success", "display_title": "Extensions Plan · Proc A · prod · by rajesh@example.com"}
+
+    def handler(self, request):
+        self.calls.append(request)
+        p = request.url.path
+        if request.url.host == "blob.example.net":
+            return httpx.Response(200, content=_zip("plan.json", self.PLAN))
+        if p == "/repos/o/r/actions/workflows/extensions-plan.yml/runs":
+            return httpx.Response(200, json={"workflow_runs": [self.PLAN_RUN]})
+        if p == "/repos/o/r/actions/runs/88":
+            return httpx.Response(200, json=self.PLAN_RUN)
+        if p == "/repos/o/r/actions/runs/88/jobs":
+            return httpx.Response(200, json={"jobs": []})
+        if p == "/repos/o/r/actions/runs/88/artifacts":
+            return httpx.Response(200, json={"artifacts": [{"id": 10, "name": "extensions-plan", "expired": False}]})
+        if p == "/repos/o/r/actions/artifacts/10/zip":
+            return httpx.Response(302, headers={"location": "https://blob.example.net/plan.zip"})
+        return super().handler(request)
+
+
+def test_extensions_plan_dispatch_and_read(env):
+    fake = FakeGitHub()
+    r = make_client(fake).post("/api/extensions/plan", headers=USER, json={"process_name": "Proc A", "component_id": "c1"})
+    assert r.status_code == 200, r.text
+    path, body = dispatch_body(fake)
+    assert path.endswith("/extensions-plan.yml/dispatches")
+    assert body["inputs"] == {"process_name": "Proc A", "environment": "prod", "requested_by": "rajesh@example.com", "component_id": "c1"}
+
+    c = make_client(PlanGitHub())
+    latest = c.get("/api/extensions/latest?process_name=proc a", headers=USER).json()
+    assert latest["run"]["id"] == 88 and latest["plan"]["to_set"] == 2
+    assert c.get("/api/extensions/latest?process_name=Other", headers=USER).json() == {"run": None, "plan": None}
+    assert c.get("/api/extensions/88", headers=USER).json()["plan"]["enabled"] is True

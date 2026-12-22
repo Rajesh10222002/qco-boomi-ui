@@ -1,19 +1,19 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Icon } from '../components/Icon'
-import { Card, Empty, PageHeader, ProcessStatusChip, Spinner } from '../components/ui'
-import { api } from '../api'
+import { Card, DriftChip, Empty, PageHeader, ProcessStatusChip, Spinner } from '../components/ui'
 import { useData } from '../lib/data'
 import { STATUS_LABEL, timeAgo, type ProcessStatus } from '../lib/state'
 
 export default function ProcessesPage() {
-  const { rows, loading, catalog } = useData()
+  const { rows, loading, catalog, refreshCatalog, refreshing: refresh } = useData()
   const [q, setQ] = useState('')
-  const [status, setStatus] = useState<'all' | ProcessStatus>('all')
-  const [refresh, setRefresh] = useState<'idle' | 'busy' | 'started'>('idle')
+  const [status, setStatus] = useState<'all' | 'drift' | ProcessStatus>('all')
 
   const list = rows.filter((r) =>
-    (status === 'all' || r.status === status) && r.name.toLowerCase().includes(q.trim().toLowerCase()))
+    (status === 'all' || (status === 'drift' ? !!r.drift : r.status === status))
+    && r.name.toLowerCase().includes(q.trim().toLowerCase()))
+  const drifted = rows.filter((r) => r.drift).length
 
   return (
     <>
@@ -22,7 +22,7 @@ export default function ProcessesPage() {
           {catalog?.generated_at && <> List updated {timeAgo(catalog.generated_at)}.</>}</>}
         actions={
           <button className="btn-outline" disabled={refresh !== 'idle'}
-            onClick={() => { setRefresh('busy'); api.refreshProcesses().then(() => setRefresh('started'), () => setRefresh('idle')) }}>
+            onClick={refreshCatalog}>
             <Icon name="refresh" className="h-4 w-4" />
             {refresh === 'started' ? 'Refreshing, back in a minute' : refresh === 'busy' ? 'Requesting…' : 'Refresh from Boomi'}
           </button>
@@ -36,6 +36,7 @@ export default function ProcessesPage() {
           </div>
           <select className="input w-auto" value={status} onChange={(e) => setStatus(e.target.value as typeof status)}>
             <option value="all">All statuses</option>
+            <option value="drift">Changed since Dev ({drifted})</option>
             {(Object.keys(STATUS_LABEL) as ProcessStatus[]).map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
           </select>
         </div>
@@ -57,7 +58,7 @@ export default function ProcessesPage() {
                     </td>
                     <td className="td">{r.dev ? <><b>{r.dev.version || '—'}</b> <span className="text-xs text-carbon-3">{timeAgo(r.dev.deployed_at)}</span></> : <span className="text-carbon-5">—</span>}</td>
                     <td className="td">{r.prod ? <><b>{r.prod.version || '—'}</b> <span className="text-xs text-carbon-3">{timeAgo(r.prod.deployed_at)}</span></> : <span className="text-carbon-5">—</span>}</td>
-                    <td className="td"><ProcessStatusChip status={r.status} /></td>
+                    <td className="td"><span className="flex flex-wrap gap-1.5"><ProcessStatusChip status={r.status} /><DriftChip drift={r.drift} /></span></td>
                     <td className="td text-right">
                       <Link className="btn-ghost" to={`/processes/${encodeURIComponent(r.name)}`}>Open <Icon name="arrow" className="h-4 w-4" /></Link>
                     </td>

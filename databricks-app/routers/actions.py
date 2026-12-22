@@ -30,7 +30,9 @@ class BuildRequest(BaseModel):
     process_name: str = Field(pattern=PROCESS_NAME)
     version: str = Field(pattern=r"^[A-Za-z0-9._-]{1,40}$", description="e.g. v1.1")
     component_id: Optional[str] = Field(default=None, pattern=UUID)
-    comment: str = Field(default="", max_length=500, pattern=r'^[^"`$\\\r\n]*$')
+    # Release notes. ci.yml passes them only through env vars, so line breaks
+    # and quotes are fine; backticks, $ and backslashes are still refused.
+    comment: str = Field(default="", max_length=1000, pattern=r'^[^`$\\\r]*$')
 
 
 class PromoteRequest(BaseModel):

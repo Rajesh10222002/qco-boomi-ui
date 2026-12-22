@@ -1,7 +1,8 @@
 // Sample data for `npm run dev:mock` — the UI with no backend at all.
 // Never used by deployed builds.
 import type {
-  Catalog, Compare, Deployment, DispatchResult, LedgerRow, Me, Review, ReviewState, Run, RunDetail, Workflow,
+  Catalog, Compare, Deployment, DispatchResult, ExtensionPlanState, LedgerRow, Me, PackageInfo, Review, ReviewState, Run,
+  RunDetail, SideRow, Workflow,
 } from './types'
 
 const repo = 'https://github.com/Rajesh10222002/qco-boomi-cicd'
@@ -13,12 +14,28 @@ const P1 = 'Database Prospect to Salesforce New Customer'
 const P2 = 'Managing Salesforce Account to Database Prospect'
 const P3 = 'Salesforce Account to Database Prospect'
 
+const pkg = (packageId: string, v: string, cv: number, min: number, notes = ''): PackageInfo =>
+  ({ packageId, packageVersion: v, componentVersion: String(cv), createdDate: ago(min), createdBy: 'rajesh@example.com', notes })
+
+const P1_PACKAGES = [
+  pkg('9a0e34b6-5398-4938-9cbd-61292c197b1f', 'v1.2', 9, 27, 'CI package for P1 (v1.2): Added error notification on the catch path'),
+  pkg('1b2c3d4e-0000-4000-8000-000000000001', 'v1.1', 7, 3101),
+  pkg('7c7c7c7c-0000-4000-8000-000000000002', 'v1.0', 4, 6100),
+]
+const cid = (i: number) => `c0000000-0000-4000-8000-00000000000${i}`
+
 export const catalog: Catalog = {
   generated_at: ago(180),
   components: [
     '#Connections - II', P1, 'Integration Troubleshooting - Associate', P2, 'POC_02_Push_Carts_Bronze',
     'POC_03_Pull_From_Databricks', P3,
-  ].map((name, i) => ({ name, componentId: `c0000000-0000-4000-8000-00000000000${i}`, latestPackageId: '' })),
+  ].map((name, i) => ({
+    name, componentId: cid(i), latestPackageId: '',
+    componentVersion: name === P1 ? '11' : '1',
+    modifiedDate: ago(60), modifiedBy: 'rajesh@example.com',
+    packages: name === P1 ? P1_PACKAGES : [],
+    children: name === P1 ? [cid(3), cid(6)] : name === P2 ? [cid(0)] : [],
+  })),
 }
 
 export const current: Deployment[] = [
@@ -102,7 +119,8 @@ const review = (process_name: string, compare: Compare): Review => ({
     ].map(([section, item, status, evidence]) => ({ subject: `Parent process: ${process_name || P1}`, section, item, status: status as any, evidence })),
   },
   diff: {
-    available: true, mode: 'structural', from_label: 'package 1b2c3d4e (component v7)', to_label: 'package 9a0e34b6 (component v9)',
+    side_by_side: { rows: sampleRows(), from_lines: 40, to_lines: 41, collapsed: false },
+    available: true, mode: 'structural', from_label: 'v1.1 (saved version 7)', to_label: 'v1.2 (saved version 9)',
     changes: [
       { kind: 'added', path: "process -> shapes -> shape 'shape12'", detail: "added (shapetype='connectoraction', userlabel='Notify on error')", text: '' },
       { kind: 'changed', path: "process -> shapes -> shape 'shape4' -> configuration -> map", detail: "attribute 'mapId' changed from 'a1f…' to 'b72…'", text: '' },
@@ -116,4 +134,34 @@ const review = (process_name: string, compare: Compare): Review => ({
 export const reviewState = (process_name: string, compare: Compare): ReviewState => ({
   run: runs[1],
   review: review(process_name, compare),
+})
+
+function sampleRows(): SideRow[] {
+  const rows: SideRow[] = []
+  const same = (l: number, r: number, t: string) => rows.push(['=', l, t, r, t])
+  same(1, 1, '<?xml version="1.0" ?>')
+  same(2, 2, '<Component name="Database Prospect to Salesforce New Customer" type="process">')
+  for (let i = 3; i < 18; i++) same(i, i, `  <shape name="shape${i}" shapetype="map" x="${i * 40}" y="120"/>`)
+  rows.push(['~', 18, '  <shape name="shape7" userlabel="Insert prospect" shapetype="connectoraction"/>', 18, '  <shape name="shape7" userlabel="Upsert prospect" shapetype="connectoraction"/>'])
+  rows.push(['-', 19, '  <shape name="shape9" userlabel="debug output" shapetype="message"/>', null, null])
+  rows.push(['+', null, null, 19, '  <shape name="shape12" userlabel="Notify on error" shapetype="connectoraction"/>'])
+  rows.push(['+', null, null, 20, '  <dragpoint name="shape2.dragpoint1" toShape="shape12"/>'])
+  for (let i = 20; i < 40; i++) same(i, i + 1, `  <shape name="shape${i + 10}" shapetype="branch" x="${i * 40}" y="300"/>`)
+  same(40, 41, '</Component>')
+  return rows
+}
+
+export const extensionPlanState = (process_name: string): ExtensionPlanState => ({
+  run: runs[1],
+  plan: {
+    enabled: true, process_name: process_name || P1, environment: 'prod', policy: 'stop', stopped: false,
+    to_set: 4, missing_secrets: 1, store_rows: 12, store_rows_for_process: 5,
+    sections: [
+      { type: 'CONNECTION', title: 'Connections', items: [
+        { name: 'Salesforce PD', match: 'connection id', note: '', set: ['url', 'username', 'password'], missing_secret: [], unknown: [] },
+        { name: 'Prospect DB', match: 'connection name', note: '', set: ['connectionUrl'], missing_secret: ['password'], unknown: [] },
+      ] },
+      { type: 'DYNAMIC_PROPERTY', title: 'Dynamic process properties', items: [] },
+    ],
+  },
 })

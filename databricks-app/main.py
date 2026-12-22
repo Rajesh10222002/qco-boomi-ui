@@ -19,7 +19,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from routers import actions, catalog, deployments, system
+from routers import actions, catalog, deployments, extensions, system
 from services.github import GitHubError
 from services.github_app import GitHubAuthError
 
@@ -31,6 +31,7 @@ app.include_router(system.router)
 app.include_router(actions.router)
 app.include_router(deployments.router)
 app.include_router(catalog.router)
+app.include_router(extensions.router)
 
 
 @app.exception_handler(GitHubAuthError)

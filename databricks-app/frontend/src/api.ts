@@ -1,6 +1,6 @@
 import * as mocks from './mocks'
 import type {
-  Catalog, Compare, Deployment, DispatchResult, LedgerRow, Me, ReviewState, Run, RunDetail, Workflow,
+  Catalog, Compare, Deployment, DispatchResult, ExtensionPlanState, LedgerRow, Me, ReviewState, Run, RunDetail, Workflow,
 } from './types'
 
 // `npm run dev:mock` sets this; deployed builds always use the real API.
@@ -68,7 +68,9 @@ export const api = {
   history: (b: { environment: 'dev' | 'prod'; process_name: string }): Promise<DispatchResult> =>
     USE_MOCKS ? later(mocks.dispatched('deployment-history.yml')) : call('POST', '/api/history', b),
 
-  startReview: (b: { process_name: string; compare: Compare; component_id?: string }): Promise<DispatchResult> =>
+  startReview: (b: {
+    process_name: string; compare: Compare; component_id?: string; from_package_id?: string; to_package_id?: string
+  }): Promise<DispatchResult> =>
     USE_MOCKS ? later(mocks.dispatched('review.yml')) : call('POST', '/api/reviews', b),
   latestReview: (process_name: string, compare: Compare): Promise<ReviewState> =>
     USE_MOCKS
@@ -76,4 +78,12 @@ export const api = {
       : call('GET', `/api/reviews/latest?process_name=${encodeURIComponent(process_name)}&compare=${compare}`),
   review: (runId: number): Promise<ReviewState> =>
     USE_MOCKS ? later(mocks.reviewState('', 'dev-vs-pd')) : call('GET', `/api/reviews/${runId}`),
+
+  startExtensionPlan: (b: { process_name: string; component_id?: string }): Promise<DispatchResult> =>
+    USE_MOCKS ? later(mocks.dispatched('extensions-plan.yml')) : call('POST', '/api/extensions/plan', b),
+  latestExtensionPlan: (process_name: string): Promise<ExtensionPlanState> =>
+    USE_MOCKS ? later(mocks.extensionPlanState(process_name))
+      : call('GET', `/api/extensions/latest?process_name=${encodeURIComponent(process_name)}`),
+  extensionPlan: (runId: number): Promise<ExtensionPlanState> =>
+    USE_MOCKS ? later(mocks.extensionPlanState('')) : call('GET', `/api/extensions/${runId}`),
 }

@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import type { Checklist, ChecklistItem, ChecklistStatus, Diff, DiffChange, Review } from '../types'
 import { fmtDate } from '../lib/state'
+import { CodeDiff } from './CodeDiff'
 import { Icon } from './Icon'
 import { Card, Empty } from './ui'
 
@@ -126,7 +127,7 @@ export function DiffPanel({ diff, fromName, toName }: { diff: Diff; fromName: st
   const list = changes.filter((c) => show === 'all' || c.kind === show)
 
   return (
-    <Card title="Code comparison" icon="compare">
+    <Card title="What changed" icon="compare">
       <div className="mb-5 flex flex-wrap items-center gap-3 text-sm">
         <span className="rounded bg-carbon-8 px-3 py-1.5"><b>{fromName}</b> <span className="text-carbon-3">{diff.from_label}</span></span>
         <Icon name="arrow" className="h-4 w-4 text-carbon-4" />
@@ -228,9 +229,14 @@ export function ReviewView({ review }: { review: Review }) {
   if (review.status === 'blocked') {
     return <ReviewBlocked process={review.process_name} reason={review.blocked_reason} message={review.message} />
   }
-  const names = review.compare === 'dev-vs-pd'
-    ? { from: 'PD', to: 'Dev' }
+  const names = review.compare === 'dev-vs-pd' ? { from: 'PD', to: 'Dev' }
+    : review.compare === 'custom' ? { from: 'From', to: 'To' }
     : { from: 'Dev', to: 'Latest saved' }
+  const sbs = review.diff.side_by_side
+  const label = (side: 'from' | 'to') => {
+    const l = side === 'from' ? review.diff.from_label : review.diff.to_label
+    return `${names[side]}${l ? ` · ${l}` : ''}`
+  }
   return (
     <div className="space-y-6">
       <div className="text-sm text-carbon-3">
@@ -240,6 +246,11 @@ export function ReviewView({ review }: { review: Review }) {
         <ChecklistPanel checklist={review.checklist} />
         <DiffPanel diff={review.diff} fromName={names.from} toName={names.to} />
       </div>
+      {sbs && !review.diff.error && review.diff.available !== false && (
+        <Card title="Code side by side" icon="compare">
+          <CodeDiff sbs={sbs} fromName={label('from')} toName={label('to')} />
+        </Card>
+      )}
     </div>
   )
 }

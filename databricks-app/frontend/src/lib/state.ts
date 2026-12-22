@@ -1,5 +1,5 @@
 // What each process looks like across Dev and PD, built from the ledger.
-import type { CatalogEntry, Deployment, LedgerRow, Run } from '../types'
+import type { CatalogEntry, Deployment, LedgerRow, PackageInfo, Run } from '../types'
 
 export type ProcessStatus = 'in-sync' | 'ready' | 'dev-only' | 'pd-only' | 'not-deployed'
 
@@ -9,6 +9,8 @@ export interface ProcessRow {
   dev?: Deployment
   prod?: Deployment
   status: ProcessStatus
+  /** Set when the process was saved in Boomi after the version that's in Dev was built. */
+  drift?: { saved: string; dev: string }
 }
 
 export const STATUS_LABEL: Record<ProcessStatus, string> = {
@@ -52,9 +54,38 @@ export function buildRows(catalog: CatalogEntry[], current: Deployment[]): Proce
       }
     }
   }
-  for (const r of rows.values()) r.status = statusOf(r.dev, r.prod)
+  for (const r of rows.values()) {
+    r.status = statusOf(r.dev, r.prod)
+    r.drift = driftOf(r.catalog, r.dev)
+  }
   return [...rows.values()].sort((a, b) => a.name.localeCompare(b.name))
 }
+
+/** The saved version of the process that a package was built from, if known. */
+export function componentVersionOf(entry: CatalogEntry | undefined, packageId?: string): string {
+  if (!entry || !packageId) return ''
+  const p = entry.packages?.find((x) => x.packageId === packageId)
+  if (p?.componentVersion) return p.componentVersion
+  for (const env of ['dev', 'prod'] as const) {
+    const l = entry.live?.[env]
+    if (l?.packageId === packageId && l.componentVersion) return l.componentVersion
+  }
+  return ''
+}
+
+function driftOf(entry?: CatalogEntry, dev?: Deployment): ProcessRow['drift'] {
+  const saved = Number(entry?.componentVersion)
+  const inDev = Number(componentVersionOf(entry, dev?.package_id))
+  if (!dev || !saved || !inDev || saved <= inDev) return undefined
+  return { saved: String(saved), dev: String(inDev) }
+}
+
+/** Every built version of a process, newest first. */
+export const packagesOf = (row?: ProcessRow): PackageInfo[] => row?.catalog?.packages ?? []
+
+/** A version's display name: its label (v1.2), else a short package id. */
+export const versionName = (p?: Pick<PackageInfo, 'packageVersion' | 'packageId'>) =>
+  !p ? '' : p.packageVersion ? `v${p.packageVersion.replace(/^v/i, '')}` : `package ${p.packageId.slice(0, 8)}`
 
 /** Next version label after the highest one seen for this process, e.g. v1.2 -> v1.3. */
 export function nextVersion(ledger: LedgerRow[], process: string): string {

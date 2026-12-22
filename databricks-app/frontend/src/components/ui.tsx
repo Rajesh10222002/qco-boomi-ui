@@ -126,7 +126,46 @@ export function Segmented<T extends string>({ value, onChange, options }: {
   )
 }
 
+/** A centred confirmation box over the page. Escape or the backdrop cancels. */
+export function ConfirmDialog({ open, title, children, confirmLabel, busy, onConfirm, onCancel }: {
+  open: boolean; title: string; children: ReactNode; confirmLabel: string; busy?: boolean
+  onConfirm: () => void; onCancel: () => void
+}) {
+  useEffect(() => {
+    if (!open) return
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onCancel()
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [open, onCancel])
+  if (!open) return null
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-carbon/60 p-4" onClick={onCancel}>
+      <div role="dialog" aria-modal="true" aria-label={title} className="card w-full max-w-lg border-t-4 border-t-infrared"
+        onClick={(e) => e.stopPropagation()}>
+        <h2 className="mb-3 text-2xl text-carbon">{title}</h2>
+        <div className="space-y-3 text-sm text-carbon-2">{children}</div>
+        <div className="mt-6 flex justify-end gap-3">
+          <button type="button" className="btn-outline" onClick={onCancel} disabled={busy}>Cancel</button>
+          <button type="button" className="btn" onClick={onConfirm} disabled={busy}>
+            {busy ? <><Spinner /> Starting…</> : confirmLabel}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 // ---------------------------------------------------------------- statuses
+/** "Changed since Dev": the process was saved in Boomi after Dev's version was built. */
+export function DriftChip({ drift }: { drift?: { saved: string; dev: string } }) {
+  if (!drift) return null
+  return (
+    <span className="chip bg-bolt/15 text-bolt-dark" title={`Saved version ${drift.saved} in Boomi; Dev runs saved version ${drift.dev}`}>
+      <Icon name="pencil" className="h-3 w-3" /> Changed since Dev
+    </span>
+  )
+}
+
 export function ProcessStatusChip({ status }: { status: ProcessStatus }) {
   const style: Record<ProcessStatus, string> = {
     'in-sync': 'bg-emerald-50 text-emerald-800',

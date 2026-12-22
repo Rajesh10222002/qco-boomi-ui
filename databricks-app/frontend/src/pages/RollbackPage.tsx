@@ -1,43 +1,39 @@
-import { useEffect, useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
 import { api } from '../api'
 import { Icon } from '../components/Icon'
+import { compareHref, deployedBefore, notesFor } from '../components/ProcessParts'
 import { ProcessSelect } from '../components/ProcessSelect'
 import { Alert, Card, Empty, EnvCard, PageHeader, RunTracker, Segmented, useDispatch } from '../components/ui'
 import { useData } from '../lib/data'
-import { ACTION_LABEL, ENV_LABEL, fmtDate, short, timeAgo } from '../lib/state'
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+import { ENV_LABEL, fmtDate, packagesOf, short, timeAgo, versionName } from '../lib/state'
 
 export default function RollbackPage() {
   const [params] = useSearchParams()
   const { rows, ledger } = useData()
-  const [env, setEnv] = useState<'dev' | 'prod'>('prod')
+  const [env, setEnv] = useState<'dev' | 'prod'>(params.get('env') === 'dev' ? 'dev' : 'prod')
   const [process, setProcess] = useState(params.get('process') ?? '')
-  const [pkg, setPkg] = useState('')
-  const [other, setOther] = useState(false)
+  const [pkg, setPkg] = useState(params.get('package') ?? '')
   const [confirm, setConfirm] = useState(false)
+  const [limit, setLimit] = useState(15)
   const rb = useDispatch()
-  const hist = useDispatch()
 
   const row = rows.find((r) => r.name === process)
   const live = env === 'prod' ? row?.prod : row?.dev
-  const earlier = useMemo(() => {
-    const seen = new Set<string>()
-    return (ledger ?? [])
-      .filter((r) => r.process_name === process && r.environment === env && r.package_id !== live?.package_id)
-      .filter((r) => !seen.has(r.package_id) && !!seen.add(r.package_id))
-  }, [ledger, process, env, live])
+  const versions = packagesOf(row)
+  const target = versions.find((p) => p.packageId === pkg)
+  const firstTime = !!target && !deployedBefore(ledger, row, env, target.packageId)
 
-  useEffect(() => { setPkg(''); setConfirm(false); setOther(false) }, [process, env])
+  const choose = (p: string) => { setProcess(p); setPkg('') }
+  const chooseEnv = (e: 'dev' | 'prod') => { setEnv(e); setPkg('') }
+  useEffect(() => { setConfirm(false) }, [process, env, pkg])
 
-  const target = earlier.find((r) => r.package_id === pkg)
-  const ok = !!process && UUID.test(pkg.trim()) && confirm
+  const ok = !!process && !!target && target.packageId !== live?.package_id && confirm
 
   return (
     <>
-      <PageHeader eyebrow="Recovery" title="Rollback"
-        subtitle="Puts an earlier version of a process back into Dev or PD. The version is checked against Boomi's deployment history first, and the same approval applies." />
+      <PageHeader eyebrow="Recovery" title="Restore a version"
+        subtitle="Puts any earlier version of a process back into Dev or PD. The same approval as a normal deployment applies." />
 
       <div className="grid gap-6 xl:grid-cols-5">
         <div className="space-y-6 xl:col-span-3">
@@ -45,55 +41,58 @@ export default function RollbackPage() {
             <div className="space-y-5">
               <div>
                 <label className="label">Environment</label>
-                <Segmented value={env} onChange={setEnv} options={[
+                <Segmented value={env} onChange={chooseEnv} options={[
                   { value: 'prod', label: 'PD', hint: 'Production' },
                   { value: 'dev', label: 'Dev', hint: 'Development' },
                 ]} />
               </div>
-              <ProcessSelect value={process} onChange={setProcess} />
+              <ProcessSelect value={process} onChange={choose} />
             </div>
           </Card>
 
           {process && (
-            <Card title={`Earlier versions in ${ENV_LABEL[env]}`} icon="clock"
-              actions={<button type="button" className="btn-ghost" disabled={hist.busy}
-                onClick={() => hist.submit(() => api.history({ environment: env, process_name: process }))}>
-                <Icon name="search" className="h-4 w-4" /> Look up in Boomi
-              </button>}>
-              {hist.result && (
-                <Alert kind="info">
-                  Looking up the full history in Boomi. It opens as a table on the{' '}
-                  <a className="link" href={hist.result.run_url || hist.result.actions_url} target="_blank" rel="noreferrer">details page</a>{' '}
-                  in about a minute. Copy the package id you want into “Another version” below.
-                </Alert>
+            <Card title="All versions" icon="clock">
+              {versions.length === 0 ? (
+                <Empty icon="package">No versions listed yet. Refresh the process list to load them from Boomi.</Empty>
+              ) : (
+                <div className="space-y-2">
+                  {versions.slice(0, limit).map((p) => {
+                    const isLive = p.packageId === live?.package_id
+                    const before = deployedBefore(ledger, row, env, p.packageId)
+                    const notes = notesFor(ledger, p)
+                    return (
+                      <label key={p.packageId}
+                        className={`flex items-start gap-3 rounded border-2 px-4 py-3 ${isLive ? 'cursor-default border-carbon-7 bg-carbon-8'
+                          : pkg === p.packageId ? 'cursor-pointer border-infrared bg-infrared/5' : 'cursor-pointer border-carbon-7 hover:border-carbon-5'}`}>
+                        <input type="radio" name="pkg" className="mt-1 accent-infrared" disabled={isLive}
+                          checked={pkg === p.packageId} onChange={() => setPkg(p.packageId)} />
+                        <span className="min-w-0 flex-1">
+                          <span className="flex flex-wrap items-center gap-2">
+                            <b>{versionName(p)}</b>
+                            {isLive && <span className="chip bg-emerald-50 text-emerald-800">Live in {ENV_LABEL[env]} now</span>}
+                            {!isLive && before && <span className="chip bg-carbon-8 text-carbon-2">Was in {ENV_LABEL[env]} before</span>}
+                            {!isLive && !before && <span className="chip bg-white text-carbon-4 ring-1 ring-carbon-7">Never in {ENV_LABEL[env]}</span>}
+                          </span>
+                          <span className="block text-xs text-carbon-3" title={fmtDate(p.createdDate)}>
+                            Built {timeAgo(p.createdDate)}{p.createdBy && <> by {p.createdBy}</>} · saved version {p.componentVersion || '?'} · package <span className="mono">{short(p.packageId)}</span>
+                          </span>
+                          {notes && <span className="mt-1 block whitespace-pre-line text-sm text-carbon-2">{notes}</span>}
+                        </span>
+                        {!isLive && live && (
+                          <Link className="btn-ghost shrink-0" to={compareHref(process, live.package_id, p.packageId)}>
+                            <Icon name="compare" className="h-4 w-4" /> Compare
+                          </Link>
+                        )}
+                      </label>
+                    )
+                  })}
+                  {versions.length > limit && (
+                    <button type="button" className="btn-ghost" onClick={() => setLimit(limit + 25)}>
+                      Show older versions ({versions.length - limit})
+                    </button>
+                  )}
+                </div>
               )}
-              <Alert>{hist.error}</Alert>
-              {earlier.length === 0 && !other && <Empty>No earlier versions recorded here.</Empty>}
-              <div className="space-y-2">
-                {earlier.map((r) => (
-                  <label key={r.package_id}
-                    className={`flex cursor-pointer items-start gap-3 rounded border-2 px-4 py-3 ${pkg === r.package_id ? 'border-infrared bg-infrared/5' : 'border-carbon-7 hover:border-carbon-5'}`}>
-                    <input type="radio" name="pkg" className="mt-1 accent-infrared" checked={pkg === r.package_id}
-                      onChange={() => { setPkg(r.package_id); setOther(false) }} />
-                    <span>
-                      <span className="block font-bold">{r.version || '—'} <span className="font-normal text-carbon-3">· {ACTION_LABEL[r.action] ?? r.action}</span></span>
-                      <span className="block text-xs text-carbon-3" title={fmtDate(r.timestamp)}>
-                        {timeAgo(r.timestamp)} · {r.requested_by} · package <span className="mono">{short(r.package_id)}</span>
-                      </span>
-                    </span>
-                  </label>
-                ))}
-                <label className={`flex cursor-pointer items-start gap-3 rounded border-2 px-4 py-3 ${other ? 'border-infrared bg-infrared/5' : 'border-carbon-7'}`}>
-                  <input type="radio" name="pkg" className="mt-1 accent-infrared" checked={other} onChange={() => { setOther(true); setPkg('') }} />
-                  <span className="flex-1">
-                    <span className="block font-bold">Another version</span>
-                    {other && (
-                      <input className="input mono mt-2" value={pkg} onChange={(e) => setPkg(e.target.value)} placeholder="Package id from the Boomi lookup" />
-                    )}
-                    {other && pkg && !UUID.test(pkg.trim()) && <span className="mt-1 block text-xs text-infrared">That isn't a package id.</span>}
-                  </span>
-                </label>
-              </div>
             </Card>
           )}
         </div>
@@ -101,26 +100,30 @@ export default function RollbackPage() {
         <div className="space-y-6 xl:col-span-2">
           {process && <EnvCard env={env} d={live} highlight />}
           <Card title="Confirm" icon="undo">
-            {!pkg ? <p className="text-sm text-carbon-3">Choose the version to go back to.</p> : (
-              <p className="mb-4 text-sm text-carbon-2">
-                {ENV_LABEL[env]} goes from <b>{live?.version || 'its current version'}</b> back to{' '}
-                <b>{target?.version || <span className="mono">{short(pkg)}</span>}</b>.
-              </p>
+            {!target ? <p className="text-sm text-carbon-3">Choose the version to put back.</p> : (
+              <>
+                <p className="mb-4 text-sm text-carbon-2">
+                  {ENV_LABEL[env]} goes from <b>{live?.version || 'nothing'}</b> to <b>{versionName(target)}</b>.
+                </p>
+                {firstTime && <Alert kind="warn">This version has never been deployed in {ENV_LABEL[env]} before.</Alert>}
+              </>
             )}
             <label className="mb-4 flex items-start gap-2 text-sm">
-              <input type="checkbox" className="mt-1 accent-infrared" checked={confirm} onChange={(e) => setConfirm(e.target.checked)} disabled={!pkg} />
+              <input type="checkbox" className="mt-1 accent-infrared" checked={confirm} onChange={(e) => setConfirm(e.target.checked)} disabled={!target} />
               <span>I understand this replaces what is running in {ENV_LABEL[env]} now.</span>
             </label>
             <Alert>{rb.error}</Alert>
             <button className="btn w-full" disabled={!ok || rb.busy}
-              onClick={() => rb.submit(() => api.rollback({ environment: env, process_name: process, package_id: pkg.trim(), allow_undeployed: false }))}>
-              <Icon name="undo" className="h-4 w-4" /> {rb.busy ? 'Starting…' : 'Request rollback'}
+              onClick={() => rb.submit(() => api.rollback({
+                environment: env, process_name: process, package_id: target!.packageId, allow_undeployed: firstTime,
+              }))}>
+              <Icon name="undo" className="h-4 w-4" /> {rb.busy ? 'Starting…' : 'Request restore'}
             </button>
           </Card>
         </div>
       </div>
 
-      {rb.result && <RunTracker result={rb.result} what={`Roll back ${process} in ${ENV_LABEL[env]}`} />}
+      {rb.result && <RunTracker result={rb.result} what={`Restore ${process} in ${ENV_LABEL[env]}`} />}
     </>
   )
 }

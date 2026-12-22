@@ -7,6 +7,7 @@ export type Workflow =
   | 'deployment-history.yml'
   | 'list-processes.yml'
   | 'review.yml'
+  | 'extensions-plan.yml'
 
 export interface Run {
   id: number
@@ -78,8 +79,25 @@ export interface CatalogEntry {
   name: string
   componentId: string
   latestPackageId: string
+  /** The process as saved in Boomi now (Boomi's component version number). */
+  componentVersion?: string
+  modifiedDate?: string
+  modifiedBy?: string
+  /** Every built version, newest first. */
+  packages?: PackageInfo[]
+  /** componentIds of the processes this one calls directly. */
+  children?: string[]
   /** What Boomi says is active in each environment, as of the catalog's generated_at. */
   live?: Partial<Record<'dev' | 'prod', LiveDeployment | null>>
+}
+
+export interface PackageInfo {
+  packageId: string
+  packageVersion: string
+  componentVersion: string
+  createdDate: string
+  createdBy: string
+  notes: string
 }
 
 export interface LiveDeployment {
@@ -87,6 +105,7 @@ export interface LiveDeployment {
   packageVersion: string
   deployedDate: string
   deployedBy: string
+  componentVersion?: string
 }
 
 export interface Catalog {
@@ -119,22 +138,36 @@ export interface DiffChange {
   text: string
 }
 
+/** [kind, leftNo, leftText, rightNo, rightText]; kind '=' same, '-' left only, '+' right only, '~' changed.
+ *  ['…', count] stands for a run of unchanged lines that was left out. */
+export type SideRow = [string, number | null, string | null, number | null, string | null] | ['…', number]
+
+export interface SideBySide {
+  rows: SideRow[]
+  from_lines: number
+  to_lines: number
+  collapsed: boolean
+}
+
 export interface Diff {
   available?: boolean
   mode?: 'structural' | 'raw'
   from_label?: string
   to_label?: string
   changes?: DiffChange[]
+  side_by_side?: SideBySide | null
   reason?: string
   error?: string
 }
 
-export type Compare = 'dev-vs-pd' | 'latest-vs-dev'
+export type Compare = 'dev-vs-pd' | 'latest-vs-dev' | 'custom'
 
 export interface Review {
   /** 'blocked' = nothing to review (e.g. not in Dev yet); `message` says why. Missing on older reviews. */
   status?: 'ok' | 'blocked'
-  blocked_reason?: 'not-in-dev' | 'not-found' | 'ambiguous' | 'lookup-failed' | ''
+  blocked_reason?: 'not-in-dev' | 'not-found' | 'ambiguous' | 'lookup-failed' | 'no-version' | ''
+  from_package_id?: string
+  to_package_id?: string
   message?: string
   process_name: string
   component_id: string
@@ -151,4 +184,33 @@ export interface Review {
 export interface ReviewState {
   run: Run | null
   review: Review | null
+}
+
+export interface ExtensionItem {
+  name: string
+  match: string
+  note: string
+  set: string[]
+  missing_secret: string[]
+  unknown: string[]
+}
+
+export interface ExtensionPlan {
+  enabled: boolean
+  error?: boolean
+  message?: string
+  process_name: string
+  environment: string
+  policy?: 'stop' | 'warn'
+  stopped?: boolean
+  to_set?: number
+  missing_secrets?: number
+  store_rows?: number
+  store_rows_for_process?: number
+  sections?: { type: string; title: string; items: ExtensionItem[] }[]
+}
+
+export interface ExtensionPlanState {
+  run: Run | null
+  plan: ExtensionPlan | null
 }

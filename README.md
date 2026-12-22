@@ -18,11 +18,12 @@ artifact (`list-processes.yml`, daily + "Refresh list").
 | Page | Calls | Backend workflow |
 |---|---|---|
 | Dashboard | current, ledger, runs | reads `deployments/*.csv` and recent runs |
-| Processes / process detail | `GET /api/processes`, `POST /api/processes/refresh` | `list-processes.yml` (`process-catalog` artifact) |
-| Build to Dev | `POST /api/build` | `ci.yml` |
-| Review & Compare | `POST /api/reviews`, `GET /api/reviews/latest`, `GET /api/reviews/{run_id}` | `review.yml` (`review` artifact: checklist + structural diff) |
+| Processes / process detail | `GET /api/processes`, `POST /api/processes/refresh` | `list-processes.yml` (`process-catalog` artifact: versions, sub-processes, "changed since Dev" drift) |
+| Build to Dev | `POST /api/build` (with release notes) | `ci.yml` |
+| Review & Compare | `POST /api/reviews` (`dev-vs-pd`, `saved-vs-dev`, or `custom` with `from_package_id`/`to_package_id`), `GET /api/reviews/latest`, `GET /api/reviews/{run_id}` | `review.yml` (`review` artifact: checklist, structural diff, side-by-side code) |
 | Promote to PD | `POST /api/promote` | `cd.yml` (waits for the `production` reviewer in GitHub) |
-| Rollback | `POST /api/rollback`, `POST /api/history` | `rollback.yml`, `deployment-history.yml` |
+| PD values | `POST /api/extensions/plan`, `GET /api/extensions/latest`, `GET /api/extensions/{run_id}` | `extensions-plan.yml` (names only, never values) |
+| Restore | `POST /api/rollback`, `POST /api/history` | `rollback.yml`, `deployment-history.yml` (any catalog version) |
 | Activity | ledger, `GET /api/runs` | all of the above |
 
 `GET /api/diag/github` still exists for troubleshooting, but no page shows it.

@@ -4,9 +4,11 @@ import logo from './assets/quanta-logo.png'
 import { Icon, type IconName } from './components/Icon'
 import { Alert } from './components/ui'
 import { DataProvider, useData } from './lib/data'
+import { timeAgo } from './lib/state'
 import ActivityPage from './pages/ActivityPage'
 import BuildPage from './pages/BuildPage'
 import DashboardPage from './pages/DashboardPage'
+import ExtensionsPage from './pages/ExtensionsPage'
 import ProcessDetailPage from './pages/ProcessDetailPage'
 import ProcessesPage from './pages/ProcessesPage'
 import PromotePage from './pages/PromotePage'
@@ -19,7 +21,8 @@ const NAV: { to: string; label: string; icon: IconName; end?: boolean }[] = [
   { to: '/build', label: 'Build to Dev', icon: 'hammer' },
   { to: '/review', label: 'Review & Compare', icon: 'compare' },
   { to: '/promote', label: 'Promote to PD', icon: 'zap' },
-  { to: '/rollback', label: 'Rollback', icon: 'undo' },
+  { to: '/extensions', label: 'PD values', icon: 'shield' },
+  { to: '/rollback', label: 'Restore', icon: 'undo' },
   { to: '/activity', label: 'Activity', icon: 'activity' },
 ]
 
@@ -80,6 +83,7 @@ function Shell() {
             ) : (
               <>
                 <Alert>{error}</Alert>
+                <HealthBanner />
                 <Routes>
                   <Route path="/" element={<DashboardPage />} />
                   <Route path="/processes" element={<ProcessesPage />} />
@@ -88,6 +92,7 @@ function Shell() {
                   <Route path="/review" element={<ReviewPage />} />
                   <Route path="/promote" element={<PromotePage />} />
                   <Route path="/rollback" element={<RollbackPage />} />
+                  <Route path="/extensions" element={<ExtensionsPage />} />
                   <Route path="/activity" element={<ActivityPage />} />
                   <Route path="*" element={<Navigate to="/" replace />} />
                 </Routes>
@@ -96,6 +101,32 @@ function Shell() {
           </div>
         </main>
       </div>
+    </div>
+  )
+}
+
+const STALE_HOURS = 26 // the list refreshes daily; allow some slack
+
+/** Warns when the process list (versions, what's live) may be out of date. */
+function HealthBanner() {
+  const { catalog, loading, refreshCatalog, refreshing } = useData()
+  if (loading || !catalog) return null
+  const comps = catalog.components
+  const age = catalog.generated_at ? (Date.now() - new Date(catalog.generated_at).getTime()) / 3_600_000 : Infinity
+  const oldFormat = comps.length > 0 && comps.every((c) => c.packages === undefined)
+  const message = !catalog.generated_at ? "The process list hasn't been loaded from Boomi yet."
+    : oldFormat ? 'Refresh the process list to load every version, sub-processes and change tracking.'
+    : age > STALE_HOURS ? `The process list was last updated ${timeAgo(catalog.generated_at)}, so what's shown may be out of date.`
+    : ''
+  if (!message) return null
+  return (
+    <div className="mb-6 flex flex-wrap items-center gap-3 rounded border border-bolt/40 bg-bolt/10 px-4 py-3 text-sm text-carbon">
+      <Icon name="clock" className="h-4 w-4 shrink-0 text-bolt-dark" />
+      <span className="flex-1">{message}</span>
+      <button type="button" className="btn-outline px-3 py-1.5 text-xs" disabled={refreshing !== 'idle'} onClick={refreshCatalog}>
+        <Icon name="refresh" className="h-3.5 w-3.5" />
+        {refreshing === 'started' ? 'Refreshing, back in a few minutes' : refreshing === 'busy' ? 'Requesting…' : 'Refresh now'}
+      </button>
     </div>
   )
 }
