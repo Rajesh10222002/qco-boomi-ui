@@ -108,14 +108,10 @@ jobs:
 
       - name: Start app compute if it's stopped
         # A deploy needs running compute, and Free Edition stops apps on its own.
-        run: |
-          set -euo pipefail
-          s=$(databricks apps get "$APP_NAME" --output json | jq -r '.compute_status.state // "UNKNOWN"')
-          echo "Compute is: $s"
-          if [ "$s" = "STOPPED" ] || [ "$s" = "ERROR" ]; then
-            databricks apps start "$APP_NAME" > /dev/null \
-              || { echo "::error::Could not start the app's compute (on Free Edition: daily limit used up?)." >&2; exit 1; }
-          fi
+        # Starts it when it's off, waits for it, and retries a refused start; when
+        # Databricks won't, the error shows what it reported (same script as
+        # start-databricks-app.yml).
+        run: bash .github/scripts/ensure-app-compute.sh "$APP_NAME"
 
       - name: Deploy app
         run: databricks apps deploy "$APP_NAME" --source-code-path "$SOURCE_PATH"
