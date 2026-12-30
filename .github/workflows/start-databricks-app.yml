@@ -61,11 +61,20 @@ jobs:
       - name: Decide what to do
         run: |
           case "$INPUT_ACTION" in
-            start | stop) action="$INPUT_ACTION" ;;
-            *) if [ "$EVENT_SCHEDULE" = "30 12 * * 1-5" ]; then action=stop; else action=start; fi ;;
+            start | stop) action="$INPUT_ACTION"; why="chosen by hand" ;;
+            *)
+              # Scheduled: match the cron that fired. If its text isn't one of ours
+              # (it should always be), fall back to the time of day, so an evening
+              # run can never be mistaken for a start: after 09:00 UTC = the stop run.
+              case "$EVENT_SCHEDULE" in
+                "30 12 * * 1-5") action=stop; why="the 18:00 IST cron" ;;
+                "15 4 * * 1-5")  action=start; why="the 09:45 IST cron" ;;
+                *) if [ "$(date -u +%H)" -ge 9 ]; then action=stop; else action=start; fi
+                   why="unrecognised cron '${EVENT_SCHEDULE}', decided by the time of day (UTC $(date -u +%H:%M))" ;;
+              esac ;;
           esac
           echo "ACTION=$action" >> "$GITHUB_ENV"
-          echo "Trigger: ${EVENT_NAME}${EVENT_SCHEDULE:+ (cron '$EVENT_SCHEDULE')} -> $action"
+          echo "Trigger: ${EVENT_NAME}${EVENT_SCHEDULE:+ (cron '$EVENT_SCHEDULE')} -> $action ($why)"
           echo "## Databricks app: $action" >> "$GITHUB_STEP_SUMMARY"
 
       - uses: databricks/setup-cli@main
