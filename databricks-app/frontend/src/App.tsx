@@ -44,8 +44,9 @@ function Shell() {
           <span className="h-8 w-px bg-carbon-7" />
           <span className="font-heading text-2xl uppercase tracking-brand text-carbon">Boomi CI/CD</span>
         </div>
-        <div className="flex items-center gap-3 text-sm text-carbon-2">
+        <div className="flex items-center gap-4 text-sm text-carbon-2">
           {USE_MOCKS && <span className="chip bg-bolt/15 text-bolt-dark">Sample data</span>}
+          <Freshness />
           <Icon name="user" className="h-4 w-4" />
           <span>{me?.email ?? '…'}</span>
         </div>
@@ -102,38 +103,47 @@ function Shell() {
   )
 }
 
-const STALE_HOURS = 26 // the list refreshes daily; allow some slack
-
-/** Warns when the process list (versions, what's live) may be out of date. */
-function HealthBanner() {
-  const { catalog, loading, refreshCatalog, refreshing, autoRefreshed } = useData()
+/** How current the process list is, kept small: a dot and "Updated 12 min ago", or "Updating…". */
+function Freshness() {
+  const { catalog, loading, refreshing } = useData()
   if (loading || !catalog) return null
-  if (refreshing === 'started' && autoRefreshed) {
-    return (
-      <div className="mb-6 flex flex-wrap items-center gap-3 rounded border border-carbon-7 bg-white px-4 py-3 text-sm text-carbon-2">
-        <Spinner />
-        <span className="flex-1">
-          Updating the process list from Boomi{catalog.generated_at && <> (last updated {timeAgo(catalog.generated_at)})</>}.
-          It reloads by itself in a few minutes; you can keep working.
-        </span>
-      </div>
-    )
-  }
+  const age = catalog.generated_at ? (Date.now() - new Date(catalog.generated_at).getTime()) / 3_600_000 : Infinity
+  const busy = refreshing !== 'idle'
+  return (
+    <span className="flex items-center gap-2 text-xs text-carbon-3"
+      title="The process list comes from Boomi and updates by itself while the app is running, and after every build, promotion or restore.">
+      {busy
+        ? <><Spinner className="h-3 w-3" /> Updating from Boomi…</>
+        : <>
+            <span className={`h-2 w-2 rounded-full ${age <= 1.5 ? 'bg-emerald-500' : age <= STALE_HOURS ? 'bg-bolt' : 'bg-infrared'}`} />
+            {catalog.generated_at ? <>Updated {timeAgo(catalog.generated_at)}</> : 'Not loaded yet'}
+          </>}
+    </span>
+  )
+}
+
+// The server keeps the list under an hour old while it runs, so a list this old
+// means updating has been failing and is worth saying out loud.
+const STALE_HOURS = 3
+
+/** Only speaks up when something is wrong; routine updating is the quiet note in the header. */
+function HealthBanner() {
+  const { catalog, loading, refreshCatalog, refreshing } = useData()
+  if (loading || !catalog || refreshing !== 'idle') return null
   const comps = catalog.components
   const age = catalog.generated_at ? (Date.now() - new Date(catalog.generated_at).getTime()) / 3_600_000 : Infinity
   const oldFormat = comps.length > 0 && comps.every((c) => c.packages === undefined)
   const message = !catalog.generated_at ? "The process list hasn't been loaded from Boomi yet."
-    : oldFormat ? 'Refresh the process list to load every version, sub-processes and change tracking.'
-    : age > STALE_HOURS ? `The process list was last updated ${timeAgo(catalog.generated_at)}, so what's shown may be out of date.`
+    : oldFormat ? 'Update the process list to load every version, sub-processes and change tracking.'
+    : age > STALE_HOURS ? `The process list couldn't be updated since ${timeAgo(catalog.generated_at)}, so what's shown may be out of date.`
     : ''
   if (!message) return null
   return (
     <div className="mb-6 flex flex-wrap items-center gap-3 rounded border border-bolt/40 bg-bolt/10 px-4 py-3 text-sm text-carbon">
       <Icon name="clock" className="h-4 w-4 shrink-0 text-bolt-dark" />
       <span className="flex-1">{message}</span>
-      <button type="button" className="btn-outline px-3 py-1.5 text-xs" disabled={refreshing !== 'idle'} onClick={refreshCatalog}>
-        <Icon name="refresh" className="h-3.5 w-3.5" />
-        {refreshing === 'started' ? 'Refreshing, back in a few minutes' : refreshing === 'busy' ? 'Requesting…' : 'Refresh now'}
+      <button type="button" className="btn-outline px-3 py-1.5 text-xs" onClick={refreshCatalog}>
+        <Icon name="refresh" className="h-3.5 w-3.5" /> Update now
       </button>
     </div>
   )

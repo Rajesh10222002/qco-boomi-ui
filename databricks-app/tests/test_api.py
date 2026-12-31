@@ -53,6 +53,7 @@ def env(monkeypatch):
     monkeypatch.setenv("GITHUB_OWNER", "o")
     monkeypatch.setenv("GITHUB_REPO", "r")
     monkeypatch.delenv("LOCAL_DEV_USER", raising=False)
+    monkeypatch.setenv("DISABLE_BACKGROUND_REFRESH", "1")
     # GitHub Actions runners set GITHUB_REF (refs/heads/main), which config reads too.
     monkeypatch.delenv("GITHUB_REF", raising=False)
 
@@ -433,3 +434,54 @@ def test_restore_in_pd_only_takes_a_version_that_was_live_there(env):
     assert c.post("/api/rollback", headers=USER, json=body).status_code == 200
     # Dev may still take a version it never ran.
     assert c.post("/api/rollback", headers=USER, json={**body, "environment": "dev", "allow_undeployed": True}).status_code == 200
+
+
+def test_background_keep_fresh_starts_a_refresh_for_a_stale_list_and_sees_any_trigger(env):
+    from routers import catalog
+    _set_catalog(_ago(60))                      # cached copy looks fresh...
+    fake = AutoGitHub()                         # ...but keep_fresh re-reads the artifact (the 2026-12-21 one: stale)
+    gh = GitHub(get_settings(), http=httpx.Client(transport=httpx.MockTransport(ArtifactAuto(fake).handler)),
+                token_fn=lambda s, h: "t0ken", sleep=lambda _: None)
+    assert catalog.keep_fresh(gh)["started"] is True
+    # A refresh that a finished build started (event=workflow_run) counts as "already running".
+    catalog._last_auto["at"] = 0.0
+    running = {**RUN, "path": ".github/workflows/list-processes.yml", "status": "in_progress",
+               "event": "workflow_run", "created_at": _ago(3600)}
+    fake2 = AutoGitHub([running])
+    gh2 = GitHub(get_settings(), http=httpx.Client(transport=httpx.MockTransport(ArtifactAuto(fake2).handler)),
+                 token_fn=lambda s, h: "t0ken", sleep=lambda _: None)
+    assert catalog.keep_fresh(gh2) == {"started": False, "reason": "running"}
+    runs_call = next(c for c in fake2.calls if c.url.path.endswith("/list-processes.yml/runs"))
+    assert "event" not in dict(runs_call.url.params)
+
+
+class ArtifactAuto:
+    """AutoGitHub for the run/dispatch calls plus the stale catalog artifact from ArtifactGitHub."""
+
+    def __init__(self, auto):
+        self.auto, self.art = auto, ArtifactGitHub()
+
+    def handler(self, request):
+        p = request.url.path
+        if request.url.host == "blob.example.net" or "/actions/artifacts" in p:
+            return self.art.handler(request)
+        return self.auto.handler(request)
+
+
+def test_background_loop_runs_and_stops_and_can_be_disabled(monkeypatch):
+    import threading
+    from services import refresher
+    calls = []
+    done = threading.Event()
+
+    def keep(gh):
+        calls.append(gh)
+        done.set()
+        return {"started": False, "reason": "fresh"}
+
+    monkeypatch.delenv("DISABLE_BACKGROUND_REFRESH", raising=False)
+    stop = refresher.start(lambda: "gh", keep, interval=0.05, first_delay=0)
+    assert done.wait(2) and calls[0] == "gh"
+    stop.set()
+    monkeypatch.setenv("DISABLE_BACKGROUND_REFRESH", "1")
+    assert refresher.start(lambda: "gh", keep) is None

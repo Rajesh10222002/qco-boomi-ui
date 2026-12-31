@@ -25,10 +25,15 @@ artifact (`list-processes.yml`, daily + "Refresh list").
 | Restore | `POST /api/rollback`, `POST /api/history` | `rollback.yml`, `deployment-history.yml` (any catalog version) |
 | Activity | ledger, `GET /api/runs` | all of the above |
 
-Opening the app refreshes the process list by itself when it's over an hour old
-(`/api/processes/auto-refresh`: the server starts `list-processes.yml` only if no
-refresh is running or was started in the last 10 minutes, however many people
-open the app). **Refresh list** is still there for right after a change in Boomi.
+The process list comes from a GitHub Actions run (1-3 minutes), so it is kept current
+*ahead of time*: while the app runs, a background check every 10 minutes
+(`services/refresher.py`) starts a refresh when the list is over 45 minutes old, and
+does so as soon as the app starts. qco-boomi-cicd also refreshes it right after every
+build, promotion and restore. So people open an already-fresh list; the header just
+shows "Updated 12 min ago" (or "Updating from Boomi…"). The browser also keeps the last
+data it saw and shows it immediately while the new data loads, so the app opens
+populated. A banner appears only if the list is over 3 hours old (updating is failing).
+**Update now** is still there for right after a change in Boomi.
 Each process page lists its past reviews from the backend's `deployments/reviews.csv`.
 
 `GET /api/diag/github` still exists for troubleshooting, but no page shows it.

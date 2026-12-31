@@ -25,7 +25,7 @@ const P1_PACKAGES = [
 const cid = (i: number) => `c0000000-0000-4000-8000-00000000000${i}`
 
 export const catalog: Catalog = {
-  generated_at: ago(180),
+  generated_at: ago(20),
   components: [
     '#Connections - II', P1, 'Integration Troubleshooting - Associate', P2, 'POC_02_Push_Carts_Bronze',
     'POC_03_Pull_From_Databricks', P3,

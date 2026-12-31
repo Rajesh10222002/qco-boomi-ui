@@ -125,8 +125,11 @@ class GitHub:
 
     # ------------------------------------------------------------------ read
     def list_runs(self, workflow: str | None = None, per_page: int = 20,
-                  created_after: datetime | None = None) -> list[dict[str, Any]]:
-        params: dict[str, Any] = {"per_page": max(1, min(per_page, 100)), "event": "workflow_dispatch"}
+                  created_after: datetime | None = None, event: str | None = "workflow_dispatch") -> list[dict[str, Any]]:
+        """Recent runs. event=None includes runs started by a schedule or another workflow."""
+        params: dict[str, Any] = {"per_page": max(1, min(per_page, 100))}
+        if event:
+            params["event"] = event
         if created_after:
             params["created"] = ">=" + created_after.strftime("%Y-%m-%dT%H:%M:%SZ")
         path = f"{self._repo}/actions/workflows/{workflow}/runs" if workflow else f"{self._repo}/actions/runs"

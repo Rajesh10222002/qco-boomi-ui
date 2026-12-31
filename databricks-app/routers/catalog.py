@@ -31,8 +31,8 @@ _catalog_cache: dict = {"at": 0.0, "value": None}
 _CATALOG_TTL = 60.0
 
 
-@router.get("/processes")
-def processes(fresh: bool = False, user: User = Depends(require_user), gh: GitHub = Depends(get_github)):
+def load_catalog(gh: GitHub, fresh: bool = False) -> dict:
+    """The latest process-catalog artifact (cached for a minute)."""
     with _cache_lock:
         if not fresh and _catalog_cache["value"] is not None and time.time() - _catalog_cache["at"] < _CATALOG_TTL:
             return _catalog_cache["value"]
@@ -47,6 +47,11 @@ def processes(fresh: bool = False, user: User = Depends(require_user), gh: GitHu
     return value
 
 
+@router.get("/processes")
+def processes(fresh: bool = False, user: User = Depends(require_user), gh: GitHub = Depends(get_github)):
+    return load_catalog(gh, fresh)
+
+
 @router.post("/processes/refresh")
 def refresh_processes(user: User = Depends(require_user), gh: GitHub = Depends(get_github)):
     with _cache_lock:
@@ -54,9 +59,10 @@ def refresh_processes(user: User = Depends(require_user), gh: GitHub = Depends(g
     return gh.dispatch("list-processes.yml", {"component_type": "process"})
 
 
-# Opening the app refreshes the list by itself when it's older than this...
-AUTO_REFRESH_AFTER = 3600.0
-# ...but never starts another list-processes run within this long of the last one,
+# The list is refreshed (by the server itself while it runs, and when someone opens
+# the app) once it is older than this, so people normally open an already-fresh list.
+AUTO_REFRESH_AFTER = 2700.0
+# Never start another list-processes run within this long of the last one,
 # however many people open the app at once.
 AUTO_REFRESH_COOLDOWN = 600.0
 _ACTIVE = {"queued", "in_progress", "waiting", "requested", "pending"}
@@ -76,11 +82,10 @@ def _age_seconds(stamp: Optional[str]) -> Optional[float]:
     return (datetime.now(timezone.utc) - t).total_seconds()
 
 
-@router.post("/processes/auto-refresh")
-def auto_refresh_processes(user: User = Depends(require_user), gh: GitHub = Depends(get_github)):
-    """Start a refresh only if the list is over an hour old (or in the old format)
-    and no refresh is already running or was started in the last 10 minutes."""
-    cat = processes(fresh=False, user=user, gh=gh)
+def maybe_refresh(gh: GitHub, fresh_read: bool = False) -> dict:
+    """Start a refresh only if the list is older than AUTO_REFRESH_AFTER (or in the
+    old format) and no refresh is running or was started in the last 10 minutes."""
+    cat = load_catalog(gh, fresh=fresh_read)
     comps = cat.get("components") or []
     age = _age_seconds(cat.get("generated_at"))
     old_format = bool(comps) and all("packages" not in c for c in comps)
@@ -90,18 +95,33 @@ def auto_refresh_processes(user: User = Depends(require_user), gh: GitHub = Depe
         now = time.time()
         if now - _last_auto["at"] < AUTO_REFRESH_COOLDOWN:
             return {"started": False, "reason": "recently-started"}
-        for run in gh.list_runs("list-processes.yml", per_page=5):
+        # Any trigger counts: a refresh started by a schedule or by a finished build is a refresh too.
+        for run in gh.list_runs("list-processes.yml", per_page=5, event=None):
             started = _age_seconds(run.get("created_at"))
             if run.get("status") in _ACTIVE or (started is not None and started < AUTO_REFRESH_COOLDOWN):
                 return {"started": False, "reason": "running"}
         _last_auto["at"] = now
     try:
-        result = refresh_processes(user=user, gh=gh)
+        with _cache_lock:
+            _catalog_cache.update(at=0.0, value=None)
+        result = gh.dispatch("list-processes.yml", {"component_type": "process"})
     except Exception:
         with _auto_lock:
             _last_auto["at"] = 0.0
         raise
     return {"started": True, **result}
+
+
+@router.post("/processes/auto-refresh")
+def auto_refresh_processes(user: User = Depends(require_user), gh: GitHub = Depends(get_github)):
+    """Called when the app is opened: a refresh only if the list is already stale."""
+    return maybe_refresh(gh)
+
+
+def keep_fresh(gh: GitHub) -> dict:
+    """What the server does by itself every few minutes while it runs: re-read the
+    catalog (so the first page load is instant) and start a refresh if it's stale."""
+    return maybe_refresh(gh, fresh_read=True)
 
 
 class ReviewRequest(BaseModel):

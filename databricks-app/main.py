@@ -13,20 +13,32 @@
 from __future__ import annotations
 
 import logging
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
+import deps
 from routers import actions, catalog, deployments, system
+from services import refresher
 from services.github import GitHubError
 from services.github_app import GitHubAuthError
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 logger = logging.getLogger("qco-boomi-ui")
 
-app = FastAPI(title="qco-boomi-ui", version="0.1.0")
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    # Keep the process list fresh while the app runs, starting as soon as it does.
+    stop = refresher.start(lambda: deps.get_github(), catalog.keep_fresh)
+    yield
+    if stop:
+        stop.set()
+
+
+app = FastAPI(title="qco-boomi-ui", version="0.1.0", lifespan=lifespan)
 app.include_router(system.router)
 app.include_router(actions.router)
 app.include_router(deployments.router)
